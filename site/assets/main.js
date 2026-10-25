@@ -17,6 +17,68 @@ const CONFIG = {
 
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/* ---------- Écran de chargement ----------
+   L'arrivée est jouée par le CSS. Ici : on attend la fin de l'animation et du
+   chargement (jamais plus de 3,2 s), puis on fait sortir les badges, on ouvre
+   le cercle et on envoie le logo se poser exactement sur celui de la barre.
+   Pas rejoué quand on revient d'une autre page du site (décidé dans le <head>). */
+(function loader() {
+  const el = document.getElementById('loader');
+  const root = document.documentElement;
+  if (!el) { root.classList.remove('is-loading'); return; }
+  if (root.classList.contains('skip-loader')) { el.remove(); return; }
+
+  // Trait de la jauge à 8 px réels, comme dans l'app (le cercle est dessiné sur 200 unités).
+  const ringBox = el.querySelector('.loader-ring');
+  if (ringBox && ringBox.getBoundingClientRect().width) {
+    const sw = (8 * 200 / ringBox.getBoundingClientRect().width).toFixed(2);
+    ringBox.querySelectorAll('circle').forEach(c => { c.style.strokeWidth = sw; });
+  }
+
+  const minMs = reduceMotion ? 900 : 2350;
+  const start = performance.now();
+  let done = false;
+
+  function land() {
+    const logo = el.querySelector('.loader-logo');
+    const target = document.querySelector('.nav-logo svg');
+    if (!logo || !target || reduceMotion) return;
+    const a = logo.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2);
+    const dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+    logo.style.transform = `translate(${dx}px, ${dy}px) scale(${b.width / a.width})`;
+  }
+
+  function finish() {
+    if (done) return;
+    done = true;
+    const wait = Math.max(0, minMs - (performance.now() - start));
+    setTimeout(() => {
+      const ring = el.querySelector('.loader-ring');
+      if (ring && ring.offsetWidth) {
+        const far = Math.hypot(innerWidth, innerHeight) / 2;
+        el.style.setProperty('--ring-s', (far / (ring.offsetWidth / 2)).toFixed(2));
+      }
+      el.classList.add('is-out');
+      setTimeout(() => {
+        root.classList.add('is-landing');
+        root.classList.remove('is-loading');
+        el.classList.add('is-open');
+        land();
+        setTimeout(() => {
+          root.classList.remove('is-landing');
+          el.remove();
+        }, reduceMotion ? 420 : 1120);
+      }, reduceMotion ? 0 : 260);
+    }, wait);
+  }
+  if (document.readyState === 'complete') finish();
+  else window.addEventListener('load', finish, { once: true });
+  setTimeout(finish, 3200);
+})();
+
 /* ---------- Mesure de conversion respectueuse ----------
    Aucun traceur installé. Chaque action importante émet un événement « reiz:track ».
    Pour brancher un outil sans cookie (Plausible, Umami...), ajouter son script dans
