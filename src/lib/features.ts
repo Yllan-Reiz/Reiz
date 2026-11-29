@@ -88,6 +88,12 @@ export const FEATURES = {
   /** Féliciter un ami sous la carte « Objectif terminé » du fil (4 réactions, une notification « X te félicite »), et
    *  voir qui t'a félicité sur ta propre carte. Demande la phase 41 (congratulate_win, my_congrats). */
   congratsWins: true,
+
+  // ---- 1.7 (30/11/2026)
+  /** Écran des notifications de l'inscription refait : juste après l'objectif (plus en dernier, après le lien), il
+   *  montre le rappel de séance tiré de l'objectif écrit, et la demande du téléphone part au toucher. Mesure du
+   *  30/11 : 5 inscrits sur 6 passaient l'ancien écran. À `false`, l'ancien écran revient, en fin d'inscription. */
+  notifsAfterGoal: true,
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */

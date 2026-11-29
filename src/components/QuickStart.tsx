@@ -125,17 +125,22 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
       const list: StepId[] = [];
       if (noName && !preview) list.push('name');
       if (preview || !objs.count) list.push('objective');
+      // Essai du 19/11/2026 : la demande du téléphone tombait seule, 0,6 s après l'accueil, sans dire à quoi servent
+      // les notifications. Un écran l'annonce d'abord. Il n'apparaît que si le téléphone peut encore poser la
+      // question (et dans l'aperçu des Réglages, pour le voir).
+      let askNotifs = false;
+      if (FEATURES.notifsExplainer) {
+        const perm = preview ? null : await Notifications.getPermissionsAsync().catch(() => null);
+        askNotifs = preview || !!(Device.isDevice && perm && perm.status !== 'granted' && perm.canAskAgain);
+      }
+      // 1.7 : juste après l'objectif, tant que le rappel dont on parle vient d'être décidé (mesure du 30/11 : en
+      // dernier, après le lien d'invitation, 5 inscrits sur 6 le passaient).
+      if (askNotifs && FEATURES.notifsAfterGoal) list.push('notifs');
       // Sans photo, avant le lien : le cercle de l'écran suivant et la carte d'invitation la montrent tout de suite.
       const hasPhoto = !!(row.data as { avatar_url?: string | null } | null)?.avatar_url;
       if (FEATURES.quickPhotoStep && (preview || !hasPhoto)) list.push('photo');
       list.push('invite');
-      // Essai du 19/11/2026 : la demande du téléphone tombait seule, 0,6 s après l'accueil, sans dire à quoi servent
-      // les notifications. Un écran l'annonce d'abord. Il n'apparaît que si le téléphone peut encore poser la
-      // question (et dans l'aperçu des Réglages, pour le voir).
-      if (FEATURES.notifsExplainer) {
-        const perm = preview ? null : await Notifications.getPermissionsAsync().catch(() => null);
-        if (preview || (Device.isDevice && perm && perm.status !== 'granted' && perm.canAskAgain)) list.push('notifs');
-      }
+      if (askNotifs && !FEATURES.notifsAfterGoal) list.push('notifs');
       if (!alive) return;
       // La photo est privée : il faut une adresse signée. Elle arrive après, sans retenir l'écran.
       const path = (row.data as { avatar_url?: string | null } | null)?.avatar_url;
@@ -179,7 +184,25 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
     // La demande de notifications du téléphone, maintenant que l'objectif existe (rappels, amis qui postent).
     if (userId && !skipNotifs.current) setTimeout(() => { registerForPushNotifications(userId).catch(() => {}); }, 600);
   };
-  const answerNotifs = (yes: boolean) => {
+  const answerNotifs = async (yes: boolean) => {
+    if (FEATURES.notifsAfterGoal) {
+      // La demande du téléphone part au toucher, puis l'inscription continue. Plus rien à demander à la fin.
+      // Deux appuis pendant la demande du téléphone avanceraient de deux écrans.
+      if (busy) return;
+      skipNotifs.current = true;
+      if (!preview) track('welcome_step', { step: 'notifs', index: idx, action: yes ? 'done' : 'skip', flow: 'quick' }, 'welcome');
+      if (yes && userId && !preview) {
+        setBusy(true);
+        await registerForPushNotifications(userId).catch(() => {});
+        const perm = await Notifications.getPermissionsAsync().catch(() => null);
+        setBusy(false);
+        track('notif_permission', { granted: perm?.status === 'granted', from: 'welcome' }, 'welcome');
+      }
+      if (!steps || idx + 1 >= steps.length) { finish(yes ? 'end' : 'later'); return; }
+      Haptics.selectionAsync().catch(() => {});
+      setIdx(idx + 1);
+      return;
+    }
     skipNotifs.current = !yes;
     if (!preview) track('welcome_step', { step: 'notifs', index: idx, action: yes ? 'done' : 'skip', flow: 'quick' }, 'welcome');
     finish(yes ? 'end' : 'later');
@@ -296,8 +319,16 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   };
 
   // Le prénom (étape 1) est déjà fait à l'inscription : la barre commence à 1 sur 3 (sur 4 avec l'étape photo).
-  const total = steps?.includes('photo') ? 4 : 3;
-  const filled = step === 'invite' || step === 'notifs' ? total : step === 'photo' ? 3 : step === 'objective' ? 2 : 1;
+  // 1.7 : une case par écran (le compte, puis chaque étape hors prénom). Avant : notifications et lien partageaient la
+  // dernière case.
+  const flow = (steps || []).filter(s => s !== 'name');
+  const total = FEATURES.notifsAfterGoal ? 1 + flow.length : steps?.includes('photo') ? 4 : 3;
+  const filled = FEATURES.notifsAfterGoal
+    ? (!step || step === 'name' ? 1 : 2 + flow.indexOf(step))
+    : step === 'invite' || step === 'notifs' ? total : step === 'photo' ? 3 : step === 'objective' ? 2 : 1;
+  // Le rappel montré sur l'écran des notifications, tiré de l'objectif qui vient d'être écrit.
+  const goalPerWeek = result.goal?.kind === 'rhythm' ? result.goal.perWeek ?? null : null;
+  const reminderBody = goalPerWeek === 1 ? t('quick.notifsMockOne') : goalPerWeek ? t('quick.notifsMockRhythm', { n: goalPerWeek }) : t('quick.notifsMockGoal');
 
   // La barre du bas : elle suit le clavier. Vide tant que les étapes ne sont pas connues.
   const footer = (
@@ -322,7 +353,7 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
             ))}
           {step === 'notifs' && (
             <>
-              <Primary label={t('welcome.enableNotifs')} onPress={() => answerNotifs(true)} />
+              <Primary label={FEATURES.notifsAfterGoal ? t('quick.notifsEnable') : t('welcome.enableNotifs')} onPress={() => answerNotifs(true)} busy={FEATURES.notifsAfterGoal && busy} />
               <TouchableOpacity onPress={() => answerNotifs(false)} accessibilityRole="button" accessibilityLabel={t('quick.later')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
               </TouchableOpacity>
@@ -430,7 +461,37 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
                   </>
                 )}
 
-                {step === 'notifs' && (
+                {step === 'notifs' && FEATURES.notifsAfterGoal && (
+                  <>
+                    <Rise>
+                      <Text style={title} maxFontSizeMultiplier={1.2}>{t('quick.notifsTitle')}</Text>
+                      <Text style={sub}>{t('quick.notifsSub')}</Text>
+                    </Rise>
+                    {/* Son rappel à lui, tiré de l'objectif écrit juste avant, puis ce que fait son cercle. */}
+                    <View style={{ marginTop: 26, gap: 10 }}>
+                      {[
+                        { a: t('quick.notifsMockTitle'), b: reminderBody, w: t('quick.notifsMockWhen'), mine: true },
+                        { a: t('welcome.mock2Title'), b: t('welcome.mock2Body'), w: t('welcome.mock2When'), mine: false },
+                      ].map((m, i) => (
+                        <Rise key={i} delay={100 + i * 70}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 22, backgroundColor: m.mine ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: m.mine ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.1)' }}>
+                            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
+                              <Ionicons name={m.mine ? 'barbell' : 'notifications'} size={18} color="#000" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                              <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold }} numberOfLines={1}>{m.a}</Text>
+                              <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13, lineHeight: 17, fontFamily: F.regular, marginTop: 1 }} numberOfLines={3}>{m.b}</Text>
+                            </View>
+                            <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, fontFamily: F.regular, alignSelf: 'flex-start' }}>{m.w}</Text>
+                          </View>
+                        </Rise>
+                      ))}
+                    </View>
+                    <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, lineHeight: 18, fontFamily: F.regular, textAlign: 'center', marginTop: 18 }}>{t('welcome.footNotifs')}</Text>
+                  </>
+                )}
+
+                {step === 'notifs' && !FEATURES.notifsAfterGoal && (
                   <>
                     <Rise>
                       <Text style={title} maxFontSizeMultiplier={1.2}>{t('welcome.notifsTitle')}</Text>
