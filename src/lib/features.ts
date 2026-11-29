@@ -78,8 +78,9 @@ export const FEATURES = {
   notifsExplainer: true,
 
   // ---- 1.6 (29/11/2026). Chaque ligne passée à `false` ramène l'app d'avant, telle quelle.
-  /** Demande de notifications au bon moment : en fermant l'Activité après une réaction, et juste après un post. Ceux
-   *  qui les ont refusées sont envoyés vers les réglages du téléphone (NotifNudge, src/lib/notifAsk.ts). */
+  /** Demande de notifications au bon moment : en fermant l'Activité après une réaction, juste après un post, et à
+   *  l'ouverture (rythme appris, sinon demande régulière tous les 7 jours). Ceux qui les ont refusées sont envoyés vers
+   *  les réglages du téléphone (NotifNudge, src/lib/notifAsk.ts). */
   notifAskInContext: true,
   /** Étape « Ta photo » dans l'accueil express, entre l'objectif et le lien d'invitation (la 1.4 l'avait retirée :
    *  30 membres sur 69 avaient une photo au 29/11). */

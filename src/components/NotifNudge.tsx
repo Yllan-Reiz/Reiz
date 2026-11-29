@@ -3,28 +3,58 @@ import { View, Text, TouchableOpacity, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { notifAskMode, markNotifAsked, enableNotifs, lastReactor, type NotifAskMode } from '../lib/notifAsk';
+import { notifAskMode, markNotifAsked, enableNotifs, lastReactor, learnedRhythm, type NotifAskMode } from '../lib/notifAsk';
+import { currentUser } from '../lib/supabase';
+import { changelogUnseen } from '../lib/changelog';
+import { daysLabel } from '../constants';
 import { track } from '../lib/track';
 import { F } from '../styles';
-import { t } from '../i18n';
+import { t, formatTime, lang } from '../i18n';
 
 // La demande de notifications au bon moment (src/lib/notifAsk.ts). Une feuille en bas de l'écran, une phrase qui dit
 // pourquoi maintenant, un bouton blanc. Rien ne s'affiche si les notifications sont déjà activées ou si on a déjà
-// demandé ces 3 derniers jours.
+// demandé récemment.
+//   reaction / posted : moments clés (après l'Activité, après un post)
+//   launch : à l'ouverture, une fois la première semaine passée. Le rythme appris s'il y en a un (« Reiz a compris ton
+//     rythme »), sinon la demande régulière. Jamais par-dessus le Quoi de neuf.
 
-export type NotifNudgeReason = 'reaction' | 'posted';
+export type NotifNudgeReason = 'reaction' | 'posted' | 'launch';
+const WEEK_MS = 7 * 24 * 3600 * 1000;
 
 export function NotifNudge({ userId, reason, onDone }: { userId: string | null; reason: NotifNudgeReason | null; onDone: () => void }) {
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<NotifAskMode | null>(null);
   const [name, setName] = useState<string | null>(null);
+  // Ouverture : le rythme appris, déjà mis en phrase (« lundi, mardi et jeudi, vers 18:00 »), ou null.
+  const [rhythm, setRhythm] = useState<string | null>(null);
 
   useEffect(() => {
     if (!userId || !reason) return;
     let alive = true;
     (async () => {
-      const m = await notifAskMode(userId);
+      if (reason === 'launch') {
+        // Pas pour un compte de moins d'une semaine (l'accueil vient de poser la question), ni par-dessus le Quoi de neuf.
+        const user = await currentUser();
+        const age = user?.created_at ? Date.now() - new Date(user.created_at).getTime() : 0;
+        if (age < WEEK_MS || (await changelogUnseen())) { onDone(); return; }
+      }
+      const m = await notifAskMode(userId, reason === 'launch' ? 'launch' : 'moment');
       if (!m) { onDone(); return; }
+      if (reason === 'launch') {
+        const r = await learnedRhythm(userId).catch(() => null);
+        if (r) {
+          const days = daysLabel(r.days, true);
+          if (r.minutes === null) setRhythm(days);
+          else {
+            // Arrondi au quart d'heure : « vers 18:15 », pas « vers 18:07 ».
+            const q = Math.round(r.minutes / 15) * 15;
+            const at = new Date(); at.setHours(0, q, 0, 0);
+            // En français on écrit « 20 h 15 », « 18 h » (pas « 20:15 »).
+            const time = lang() === 'fr' ? `${Math.floor(q / 60) % 24} h${q % 60 ? ` ${String(q % 60).padStart(2, '0')}` : ''}` : formatTime(at);
+            setRhythm(t('notifAsk.rhythmDaysAt', { days, time }));
+          }
+        } else setRhythm(null);
+      }
       // Après l'Activité : seulement si quelqu'un a vraiment réagi ou commenté (sinon la phrase serait fausse).
       const who = reason === 'reaction' ? await lastReactor(userId).catch(() => null) : null;
       if (reason === 'reaction' && who === null) { onDone(); return; }
@@ -54,8 +84,12 @@ export function NotifNudge({ userId, reason, onDone }: { userId: string | null; 
   const visible = !!mode && !!reason;
   const title = reason === 'reaction'
     ? (name ? t('notifAsk.reactionTitle', { name }) : t('notifAsk.reactionTitleNoName'))
-    : t('notifAsk.postedTitle');
-  const sub = reason === 'reaction' ? t('notifAsk.reactionSub') : t('notifAsk.postedSub');
+    : reason === 'launch'
+      ? (rhythm ? t('notifAsk.rhythmTitle') : t('notifAsk.regularTitle'))
+      : t('notifAsk.postedTitle');
+  const sub = reason === 'reaction' ? t('notifAsk.reactionSub')
+    : reason === 'launch' ? (rhythm ? t('notifAsk.rhythmSub', { rhythm }) : t('notifAsk.regularSub'))
+    : t('notifAsk.postedSub');
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={() => close('later')}>

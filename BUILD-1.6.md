@@ -18,8 +18,11 @@ embarque tout le code actuel : cloche, fil de découverte, et les nouveautés ci
    anciennes versions de l'app : il suffit de déployer la fonction.
 2. **Notifications demandées au bon moment** (`src/components/NotifNudge.tsx`, `src/lib/notifAsk.ts`) : en fermant
    l'Activité quand un ami a réagi (« Nathan a réagi à ton post »), et juste après un post. Ceux qui les ont refusées
-   sont envoyés vers les réglages du téléphone, et le jeton est enregistré au retour dans l'app. Au plus une fois tous
-   les 3 jours, 4 fois en tout.
+   sont envoyés vers les réglages du téléphone, et le jeton est enregistré au retour dans l'app.
+   Mélangé à une demande à l'ouverture (2e passe, demande de Yllan) : avec un rythme appris, « Reiz a compris ton
+   rythme : lundi, mardi, mercredi et vendredi, vers 20 h 15 » ; sinon une demande régulière. Jamais la première
+   semaine d'un compte, jamais par-dessus le Quoi de neuf. Moments clés espacés de 2 jours, ouverture de 7 jours,
+   8 demandes au plus en tout. La carte « Ton profil » garde aussi sa ligne « Active les notifications ».
 3. **Étape « Ta photo »** dans l'accueil express, entre l'objectif et le lien d'invitation, avec un « Plus tard ».
 4. **Quoi de neuf** réécrit (`src/lib/changelog.ts`, id `maj-1.9-rythme`).
 5. **Féliciter un ami** sous la carte « Objectif terminé » du fil (`src/components/CircleWinsCard.tsx`) : 4 réactions
@@ -43,7 +46,8 @@ Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 - Types (`tsc`) et lint sans erreur.
 - Au simulateur (build de développement, compte réel, aperçu sans écriture) : le Quoi de neuf, l'étape photo avec et
   sans photo, le choix appareil photo ou galerie, l'enchaînement vers le lien, la barre en 4 étapes, et la fenêtre de
-  notifications après l'Activité (forcée le temps de l'essai, le simulateur n'ayant pas de notifications).
+  notifications après l'Activité et à l'ouverture avec le rythme appris (forcées le temps de l'essai, le simulateur
+  n'ayant pas de notifications).
 - Les jours appris, calculés en SQL sur les vrais comptes : la première règle (remplacer les jours choisis) aurait
   retiré à un membre actif 2 de ses 4 jours. Corrigée avant tout envoi.
 

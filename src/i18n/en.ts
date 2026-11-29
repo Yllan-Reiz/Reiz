@@ -1361,6 +1361,11 @@ export const en: Dict = {
     post: "Post a session",
   },
   notifAsk: {
+    rhythmTitle: "Reiz has learned your rhythm",
+    rhythmSub: "You train on {rhythm}. Turn on notifications to get your reminder on those days, at the right time.",
+    rhythmDaysAt: "{days}, around {time}",
+    regularTitle: "Don't miss your next session",
+    regularSub: "Your reminder on the days you train, and your friends when they post or react. Nothing more.",
     reactionTitle: "{name} reacted to your post",
     reactionTitleNoName: "Your circle reacted to your post",
     reactionSub: "Turn on notifications to know right away next time, and get your reminder on the days you train.",

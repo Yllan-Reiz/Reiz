@@ -1362,6 +1362,11 @@ export const fr = {
     post: "Poster une séance",
   },
   notifAsk: {
+    rhythmTitle: "Reiz a compris ton rythme",
+    rhythmSub: "Tu t'entraînes le {rhythm}. Active les notifications pour recevoir ton rappel ces jours-là, au bon moment.",
+    rhythmDaysAt: "{days}, vers {time}",
+    regularTitle: "Ne rate pas ta prochaine séance",
+    regularSub: "Ton rappel les jours où tu t'entraînes, et tes amis quand ils postent ou réagissent. Rien de plus.",
     reactionTitle: "{name} a réagi à ton post",
     reactionTitleNoName: "Ton cercle a réagi à ton post",
     reactionSub: "Active les notifications pour le savoir tout de suite la prochaine fois, et recevoir ton rappel les jours où tu t'entraînes.",
