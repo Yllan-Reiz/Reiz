@@ -63,8 +63,10 @@ Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 
 ## Pour publier
 
-1. Déployer `notify-moment` et `send-push`, puis appliquer `phase41-feliciter.sql` (dans cet ordre : sans le
-   nouveau `send-push`, une félicitation serait enregistrée sans aucune notification envoyée).
-2. `eas build --platform ios --profile production` puis `eas submit --platform ios`.
+1. FAIT le 29/11 au soir : `send-push` (v23) et `notify-moment` (v11) déployées, puis `phase41-feliciter.sql`
+   appliquée (fonctions réservées aux comptes connectés). Essai à blanc de `notify-moment` : réponse 200, rythme de
+   chacun listé (par exemple « objectifs lun mar jeu sam + appris lun mar mer ven »).
+2. FAIT : build iOS 1.6.0 (21) terminé, envoi à App Store Connect terminé sans erreur. Reste à créer la version
+   1.6.0 dans App Store Connect, y rattacher le build 21 et soumettre à Apple.
 3. `eas update --channel production` pour donner le Quoi de neuf et la demande de notifications aux versions déjà
    installées.
