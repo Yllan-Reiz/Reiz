@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator, Alert, Keyboard, StyleSheet } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, Modal, ActivityIndicator, Alert, Keyboard, StyleSheet, Image } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -9,7 +10,8 @@ import * as Device from 'expo-device';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, currentUser } from '../lib/supabase';
 import { frError } from '../lib/helpers';
-import { signOne } from '../lib/storage';
+import { signOne, uploadImage, resetSignedCache } from '../lib/storage';
+import { askCamera } from '../lib/mediaPerms';
 import { createGoal } from '../lib/createGoal';
 import { consumePendingInvite, shareInvite, myInviteLink, type InviteChannel } from '../lib/invites';
 import { APP_STORE_URL } from '../constants';
@@ -26,13 +28,15 @@ import { t, dirIcon } from '../i18n';
 // Onboarding express (1.4, 12/11/2026) : après le prénom et le compte (Onboarding.tsx), deux écrans seulement.
 //   1. Ton premier objectif, en une phrase.
 //   2. Qui te suit ? Le lien d'invitation par WhatsApp, SMS ou le partage du téléphone, avec un « Plus tard » discret.
-// La photo, la bio, la salle : plus tard, dans la carte « Ton profil » du fil. Les notifications : la demande du
+// La photo, la bio, la salle : plus tard, dans la carte « Ton profil » du fil. 1.6 (29/11/2026) : la photo revient
+// en étape à part entière, juste avant le lien (elle s'affiche sur la carte d'invitation), avec un « Plus tard ».
+// Les notifications : la demande du
 // téléphone arrive à la fin, une fois l'objectif créé (elle a alors un sens).
 // Remplace WelcomeFlow tant que QUICK_START est vrai (src/constants.ts).
 // Retour possible d'une étape à l'autre (flèche en haut à gauche) : l'objectif déjà écrit reste à l'écran, et s'il
 // est corrigé au retour, le nouveau remplace celui qui venait d'être créé (jamais deux objectifs).
 
-type StepId = 'name' | 'objective' | 'invite' | 'notifs';
+type StepId = 'name' | 'objective' | 'photo' | 'invite' | 'notifs';
 
 /** Version automatique, montée une fois dans App.tsx pour un compte tout neuf. */
 export function QuickStart({ onChanged }: { onChanged?: () => void }) {
@@ -121,6 +125,9 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
       const list: StepId[] = [];
       if (noName && !preview) list.push('name');
       if (preview || !objs.count) list.push('objective');
+      // Sans photo, avant le lien : le cercle de l'écran suivant et la carte d'invitation la montrent tout de suite.
+      const hasPhoto = !!(row.data as { avatar_url?: string | null } | null)?.avatar_url;
+      if (FEATURES.quickPhotoStep && (preview || !hasPhoto)) list.push('photo');
       list.push('invite');
       // Essai du 19/11/2026 : la demande du téléphone tombait seule, 0,6 s après l'accueil, sans dire à quoi servent
       // les notifications. Un écran l'annonce d'abord. Il n'apparaît que si le téléphone peut encore poser la
@@ -237,6 +244,45 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
     next('skip');
   };
 
+  // ---- Photo (1.6) : elle s'affiche tout de suite, l'envoi se fait derrière pendant qu'on passe au lien.
+  const [uploading, setUploading] = useState(false);
+  const uploadAvatar = async (uri: string) => {
+    if (!userId) return;
+    setUploading(true);
+    // Comme dans le profil : on enregistre le chemin (le bucket est privé), pas une URL.
+    const { path, error } = await uploadImage(`avatars/${userId}.jpg`, uri, true);
+    setUploading(false);
+    if (error || !path) { setAvatar(null); Alert.alert(t('common.error'), t('welcome.photoFailed')); return; }
+    await supabase.from('users').update({ avatar_url: path }).eq('id', userId);
+    resetSignedCache();
+    wrote.current = true;
+  };
+  const pickPhoto = () => {
+    const done = (uri: string) => {
+      setAvatar(uri);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (!preview) uploadAvatar(uri);
+    };
+    Alert.alert(t('welcome.avatarTitle'), t('welcome.chooseOption'), [
+      {
+        text: t('common.takePhoto'),
+        onPress: async () => {
+          if (!(await askCamera())) return;
+          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          if (!r.canceled) done(r.assets[0].uri);
+        },
+      },
+      {
+        text: t('common.pickFromLibrary'),
+        onPress: async () => {
+          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          if (!r.canceled) done(r.assets[0].uri);
+        },
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
   const share = async (channel: InviteChannel | 'instagram') => {
     if (!userId) return;
     Haptics.selectionAsync().catch(() => {});
@@ -249,9 +295,9 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
     if (ok) setSent(n => n + 1);
   };
 
-  const total = 3;
-  // Le prénom (étape 1) est déjà fait à l'inscription : la barre commence à 1 sur 3.
-  const filled = step === 'invite' || step === 'notifs' ? 3 : step === 'objective' ? 2 : 1;
+  // Le prénom (étape 1) est déjà fait à l'inscription : la barre commence à 1 sur 3 (sur 4 avec l'étape photo).
+  const total = steps?.includes('photo') ? 4 : 3;
+  const filled = step === 'invite' || step === 'notifs' ? total : step === 'photo' ? 3 : step === 'objective' ? 2 : 1;
 
   // La barre du bas : elle suit le clavier. Vide tant que les étapes ne sont pas connues.
   const footer = (
@@ -264,6 +310,16 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
               <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
             </TouchableOpacity>
           )}
+          {step === 'photo' && (avatar
+            ? <Primary label={t('quick.continue')} onPress={() => next('done')} />
+            : (
+              <>
+                <Primary label={t('quick.photoAdd')} onPress={pickPhoto} />
+                <TouchableOpacity onPress={() => next('skip')} accessibilityRole="button" accessibilityLabel={t('quick.later')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
+                </TouchableOpacity>
+              </>
+            ))}
           {step === 'notifs' && (
             <>
               <Primary label={t('welcome.enableNotifs')} onPress={() => answerNotifs(true)} />
@@ -344,6 +400,33 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
                       maxLength={40}
                       accessibilityLabel={t('onboarding.firstNameLabel')}
                     />
+                  </>
+                )}
+
+                {step === 'photo' && (
+                  <>
+                    <Rise>
+                      <Text style={title} maxFontSizeMultiplier={1.2}>{t('quick.photoTitle')}</Text>
+                      <Text style={sub}>{t('quick.photoSub')}</Text>
+                    </Rise>
+                    <Rise delay={80} style={{ alignItems: 'center', marginTop: 36 }}>
+                      <TouchableOpacity onPress={pickPhoto} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={avatar ? t('quick.photoChange') : t('quick.photoAdd')}
+                        style={{ width: 168, height: 168, borderRadius: 84, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }}>
+                        {avatar
+                          ? <Image source={{ uri: avatar }} style={{ width: 168, height: 168 }} accessibilityLabel={t('quick.photoLabel')} />
+                          : <Ionicons name="camera-outline" size={44} color="rgba(255,255,255,0.75)" />}
+                        {uploading && (
+                          <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' }]}>
+                            <ActivityIndicator color="#fff" />
+                          </View>
+                        )}
+                      </TouchableOpacity>
+                      {!!avatar && (
+                        <TouchableOpacity onPress={pickPhoto} accessibilityRole="button" accessibilityLabel={t('quick.photoChange')} style={{ minHeight: 44, justifyContent: 'center', marginTop: 12, paddingHorizontal: 12 }}>
+                          <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.photoChange')}</Text>
+                        </TouchableOpacity>
+                      )}
+                    </Rise>
                   </>
                 )}
 

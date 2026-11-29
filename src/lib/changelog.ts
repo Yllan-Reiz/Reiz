@@ -15,13 +15,14 @@ export const CHANGELOG: {
   video: string | null;
   videoRatio?: number;
 } = {
-  id: 'maj-1.8-decouverte',
+  // Build 1.6.0 (29/11/2026) : rappels au rythme appris (serveur, notify-moment) et photo de profil mise en avant.
+  id: 'maj-1.9-rythme',
   title: t('changelog.title'),
   subtitle: t('changelog.subtitle'),
   video: null,
   items: [
-    { emoji: '', title: t('changelog.v18discoverTitle'), text: t('changelog.v18discoverText') },
-    { emoji: '', title: t('changelog.v18privacyTitle'), text: t('changelog.v18privacyText') },
+    { emoji: '', title: t('changelog.v19rhythmTitle'), text: t('changelog.v19rhythmText') },
+    { emoji: '', title: t('changelog.v19photoTitle'), text: t('changelog.v19photoText') },
   ],
 };
 

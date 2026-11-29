@@ -44,6 +44,12 @@
         ],
         "createdAt": "2026-11-26T13:58:10.881Z",
         "reason": "Claude: faux positif, composant expo-image React Native avec une source blurhash, pas une balise img HTML"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,0.5)",
+        "createdAt": "2026-11-29T15:59:57.808Z",
+        "reason": "Voile des feuilles déjà utilisé dans l'app (FeedCard.tsx:627), absent de DESIGN.md mais établi"
       }
     ]
   }

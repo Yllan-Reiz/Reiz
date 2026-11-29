@@ -4,6 +4,7 @@ import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from '.
 // Le moment Reiz (phase 29, 30/10/2026) : une notification par jour, qui s'adapte à chacun. Remplace le rappel de 19 h.
 //   jour d'entraînement (jours de ses objectifs) : vers son heure habituelle de post (médiane des 30 derniers jours,
 //     18 h sans historique), à 30 minutes près au hasard : « ⚡ Ta séance du jour »
+//   1.6 (29/11/2026) : les jours et l'heure sont appris de ses vrais posts (voir « Le rythme appris » plus bas)
 //   jour de repos : une heure au hasard entre 10 h et 20 h : « 🛌 Ta récup du jour »
 //   toujours entre 9 h et 21 h à l'heure de la personne (users.timezone), jamais pendant les heures calmes
 // Posté dans les 10 minutes : « ⚡ À l'heure » dans le fil (l'app compare à moments.at). Rien si la personne a déjà
@@ -296,6 +297,71 @@ Deno.serve(async (req) => {
     };
   };
 
+  // Le rythme appris (1.6, 29/11/2026, idée de Yllan : « si la semaine dernière j'ai fait lundi, mardi, jeudi,
+  // vendredi, l'app a compris que c'était ça »). Au 29/11, 29 membres sur 50 avec un objectif n'avaient choisi aucun
+  // jour : ils recevaient le moment tous les jours, même ceux où ils ne s'entraînent jamais.
+  //   jours : un jour de la semaine où il a posté pendant au moins 2 des 3 dernières semaines pleines. Une seule
+  //     semaine ne suffit pas : une séance déplacée une fois aurait tout changé. Un changement de rythme est donc
+  //     suivi en 2 semaines.
+  //   il faut assez d'historique : 4 posts ou plus sur ces 3 semaines, 2 jours appris ou plus.
+  //   jours choisis dans ses objectifs : ils restent TOUS, les jours appris s'y ajoutent (il s'entraîne aussi le
+  //     mercredi : rappel le mercredi). Essai sur les vrais comptes le 29/11 : remplacer aurait retiré à un membre très
+  //     actif 2 de ses 4 jours choisis, ceux qu'il rate justement.
+  //   aucun jour choisi (rappel tous les jours jusque-là) : seulement les jours appris, s'il y en a au moins autant que
+  //     de séances à faire cette semaine. Sinon tous les jours, comme avant.
+  //   heure : la médiane de ses posts de CE jour de la semaine (60 jours, 2 posts au moins), sinon celle de tous ses
+  //     posts sur 30 jours (3 au moins), sinon 18 h. Le lundi à 7 h avant le travail, le samedi à 11 h.
+  // Les posts « récup » (jour de repos) ne comptent ni pour les jours ni pour l'heure.
+  const sessionsOf = new Map<string, Date[]>();
+  (updRes.data || []).forEach((r: any) => {
+    if (r.moment === 'recovery') return;
+    sessionsOf.set(r.user_id, [...(sessionsOf.get(r.user_id) || []), new Date(r.created_at)]);
+  });
+  const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  /** Les jours de rappel de chacun, et d'où ils viennent (pour l'essai à blanc). */
+  const DOW = ['', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
+  const list = (s: Set<number>) => [...s].sort().map(d => DOW[d]).join(' ');
+  const rhythmOf = (u: any, plan: { every: boolean; days: Set<number> }): { days: Set<number> | null; why: string } => {
+    const learned = learnedDays(u);
+    if (!plan.every) {
+      if (!learned) return { days: plan.days, why: `objectifs ${list(plan.days)}` };
+      const both = new Set([...plan.days, ...learned]);
+      return { days: both, why: `objectifs ${list(plan.days)} + appris ${list(learned)}` };
+    }
+    if (!learned) return { days: null, why: 'tous les jours' };
+    const L = local(u.timezone, now);
+    const quota = quotaOf(objectivesOf.get(u.id) || [], addDay(L.day, 1 - L.dow));
+    if (learned.size < quota) return { days: null, why: `tous les jours (appris ${list(learned)}, moins que ${quota} séances)` };
+    return { days: learned, why: `appris ${list(learned)}` };
+  };
+  function learnedDays(u: any): Set<number> | null {
+    const L = local(u.timezone, now);
+    const monday = addDay(L.day, 1 - L.dow);
+    const from = addDay(monday, -21);
+    const weeksOn = new Map<number, Set<string>>();
+    let n = 0;
+    for (const d of sessionsOf.get(u.id) || []) {
+      const p = local(u.timezone, d);
+      if (p.day < from || p.day >= monday) continue;
+      n++;
+      const set = weeksOn.get(p.dow) || new Set<string>();
+      set.add(addDay(p.day, 1 - p.dow));
+      weeksOn.set(p.dow, set);
+    }
+    const days = new Set([...weeksOn].filter(([, weeks]) => weeks.size >= 2).map(([dow]) => dow));
+    return n >= 4 && days.size >= 2 ? days : null;
+  };
+  const habitOn = (u: any, dow: number) => {
+    const all = (sessionsOf.get(u.id) || []).map(d => ({ at: d.getTime(), ...local(u.timezone, d) }));
+    const same = all.filter(p => p.dow === dow).map(p => p.minutes);
+    if (same.length >= 2) return { minutes: median(same), from: 'jour' };
+    const recent = all.filter(p => p.at >= since30).map(p => p.minutes);
+    if (recent.length >= 3) return { minutes: median(recent), from: '30 jours' };
+    return { minutes: DEFAULT_SESSION, from: 'défaut' };
+  };
+  // Pour l'essai à blanc (?dry=1) : pourquoi ce jour et cette heure.
+  const whyOf = new Map<string, string>();
+
   const created: any[] = [];
   const due: { m: any; u: any; L: ReturnType<typeof local> }[] = [];
   for (const u of users) {
@@ -306,13 +372,16 @@ Deno.serve(async (req) => {
     if (!m) {
       // Jour de repos : plus de moment (phase 31, 31/10/2026). 8 moments « récup » envoyés, 1 post derrière : on ne
       // relance que les jours d'entraînement prévus. Poster un jour off reste possible, juste pas demandé.
-      const kind = plan.every || plan.days.has(L.dow) ? 'session' : 'recovery';
+      const rhythm = rhythmOf(u, plan);
+      const trains = !rhythm.days || rhythm.days.has(L.dow);
+      if (dry) whyOf.set(u.id, rhythm.why);
+      const kind = trains ? 'session' : 'recovery';
       if (kind === 'recovery') continue;
       let minutes: number;
       if (kind === 'session') {
-        const mins = (postsOf.get(u.id) || []).filter(d => d.getTime() >= since30).map(d => local(u.timezone, d).minutes).sort((a, b) => a - b);
-        const habit = mins.length >= 3 ? mins[Math.floor(mins.length / 2)] : DEFAULT_SESSION;
-        minutes = clamp(habit + Math.round((Math.random() * 2 - 1) * JITTER), WINDOW_FROM, WINDOW_TO - 10);
+        const habit = habitOn(u, L.dow);
+        if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, heure ${habit.from}`);
+        minutes = clamp(habit.minutes + Math.round((Math.random() * 2 - 1) * JITTER), WINDOW_FROM, WINDOW_TO - 10);
       } else {
         minutes = 10 * 60 + Math.floor(Math.random() * 10 * 60);
       }
@@ -397,10 +466,11 @@ Deno.serve(async (req) => {
 
   if (dry) {
     const soon = created.concat((momRes.data || []).filter((x: any) => !x.sent_at))
-      .map((x: any) => ({ user: nameOf.get(x.user_id), kind: x.kind, at: new Date(x.at).toLocaleString('fr-FR', { timeZone: local(tzOf.get(x.user_id)).zone }) }));
-    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon }, null, 2), { headers: { 'Content-Type': 'application/json' } });
+      .map((x: any) => ({ user: nameOf.get(x.user_id), kind: x.kind, at: new Date(x.at).toLocaleString('fr-FR', { timeZone: local(tzOf.get(x.user_id)).zone }), why: whyOf.get(x.user_id) }));
+    // Le rythme de chacun, même ceux qui n'ont pas de moment aujourd'hui (jour de repos appris).
+    const rhythm = users.filter((u: any) => plans.has(u.id)).map((u: any) => ({ user: u.full_name, days: rhythmOf(u, plans.get(u.id)!).why }));
+    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon, rhythm }, null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
-
   if (created.length > 0) await supabase.from('moments').upsert(created, { onConflict: 'user_id,day', ignoreDuplicates: true });
   for (let i = 0; i < pushes.length; i += 100) {
     await fetch('https://exp.host/--/api/v2/push/send', {

@@ -6,6 +6,7 @@ import * as Updates from 'expo-updates';
 import { useFonts, Inter_300Light, Inter_400Regular, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, Inter_900Black } from '@expo-google-fonts/inter';
 import { supabase, storedUserId } from './src/lib/supabase';
 import { registerForPushNotifications } from './src/lib/notifications';
+import { syncPushToken } from './src/lib/notifAsk';
 import { handleAuthUrl, ensureProfile } from './src/lib/googleAuth';
 import { cacheClearAll } from './src/lib/cache';
 import { resetSignedCache } from './src/lib/storage';
@@ -58,6 +59,8 @@ function AppInner() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   // Onglet à ouvrir quand l'utilisateur tape une notification push
   const [navIntent, setNavIntent] = useState<string | null>(null);
+  // Dernière publication (1.6) : le fil propose alors d'activer les notifications, si elles ne le sont pas.
+  const [postedAt, setPostedAt] = useState<number | null>(null);
   // Ami à identifier d'office quand on répond à une séance en duo.
   const [postDuoWith, setPostDuoWith] = useState<string | null>(null);
   // Objectif à choisir d'office quand un moment Reiz en parle (« Plus que 2 séances »).
@@ -140,6 +143,8 @@ function AppInner() {
     const appStateSub = AppState.addEventListener('change', st => {
       if (st === 'background') backgroundAt = Date.now();
       if (st !== 'active') return;
+      // Notifications activées dans les Réglages du téléphone pendant l'absence : on range le jeton (1.6).
+      if (registeredUserId.current) syncPushToken(registeredUserId.current).catch(() => {});
       if (updateReady.current && screenRef.current === 'main' && backgroundAt && Date.now() - backgroundAt > APPLY_UPDATE_AFTER_MS) {
         Updates.reloadAsync().catch(() => {});
         return;
@@ -238,7 +243,7 @@ function AppInner() {
   if (screen === 'onboarding') return <Onboarding onNext={() => setScreen('main')} onBack={() => setScreen('splash')} />;
   if (screen === 'main') return (
     <>
-      <Main key={mainKey} onPost={openPost} navIntent={navIntent} onNavIntentHandled={() => setNavIntent(null)} />
+      <Main key={mainKey} onPost={openPost} navIntent={navIntent} onNavIntentHandled={() => setNavIntent(null)} postedAt={postedAt} />
       <WhatsNewModal />
       <NewPasswordModal visible={recovery} onClose={() => setRecovery(false)} />
       {/* 1.4 : onboarding express (objectif en une phrase, invitation). L'ancien accueil reste derrière QUICK_START. */}
@@ -246,6 +251,6 @@ function AppInner() {
     </>
   );
   // Après un objectif atteint, « Nouvel objectif » ouvre la création d'objectif dans Main.
-  if (screen === 'post') return <PostScreen duoWith={postDuoWith} objectiveId={postObjective} onBack={() => setScreen('main')} onPublish={(next) => { if (next) setNavIntent(next); setScreen('main'); }} />;
+  if (screen === 'post') return <PostScreen duoWith={postDuoWith} objectiveId={postObjective} onBack={() => setScreen('main')} onPublish={(next) => { if (next) setNavIntent(next); else setPostedAt(Date.now()); setScreen('main'); }} />;
   return null;
 }

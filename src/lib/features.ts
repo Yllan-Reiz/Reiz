@@ -76,6 +76,14 @@ export const FEATURES = {
   // Lot 4
   /** Un écran d'une phrase avant la demande de notifications du téléphone, à la fin de l'accueil. */
   notifsExplainer: true,
+
+  // ---- 1.6 (29/11/2026). Chaque ligne passée à `false` ramène l'app d'avant, telle quelle.
+  /** Demande de notifications au bon moment : en fermant l'Activité après une réaction, et juste après un post. Ceux
+   *  qui les ont refusées sont envoyés vers les réglages du téléphone (NotifNudge, src/lib/notifAsk.ts). */
+  notifAskInContext: true,
+  /** Étape « Ta photo » dans l'accueil express, entre l'objectif et le lien d'invitation (la 1.4 l'avait retirée :
+   *  30 membres sur 69 avaient une photo au 29/11). */
+  quickPhotoStep: true,
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, FlatList, Image, Alert, ActivityIndicator, Animated, Easing, Pressable, RefreshControl, StyleSheet, Platform, AppState } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -39,6 +39,7 @@ import { FriendsTab } from './FriendsTab';
 import { ProfileScreen } from './ProfileScreen';
 import { FriendProfileScreen } from './FriendProfileScreen';
 import { ActivityScreen } from './ActivityScreen';
+import { NotifNudge, type NotifNudgeReason } from '../components/NotifNudge';
 import { attachDuoNames, attachReactors } from '../lib/posts';
 import { validatedDuoIds, answeredDuoIds } from '../lib/duo';
 import { ObjectiveEditSheet } from '../components/ObjectiveEditSheet';
@@ -119,11 +120,13 @@ function PostButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function Main({ onPost, navIntent, onNavIntentHandled }: {
+export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   // duoWith : ouvre la publication avec cet ami déjà identifié (réponse à un duo).
   onPost: (opts?: { duoWith?: string; from?: string }) => void;
   navIntent?: string | null;
   onNavIntentHandled?: () => void;
+  /** Heure de la dernière publication (App.tsx) : de retour dans le fil, on propose les notifications. */
+  postedAt?: number | null;
 }) {
   const insets = useSafeAreaInsets();
   const bottomPad = navClearance(insets.bottom);
@@ -183,6 +186,12 @@ export function Main({ onPost, navIntent, onNavIntentHandled }: {
   const [pendingCount, setPendingCount] = useState(0);
   // Fil d'activité (cœur en haut à droite) et nombre d'éléments non lus.
   const [showActivity, setShowActivity] = useState(false);
+  // Demande de notifications au bon moment (1.6, NotifNudge) : en fermant l'Activité, ou juste après un post.
+  const [notifReason, setNotifReason] = useState<NotifNudgeReason | null>(null);
+  const askNotifs = useCallback((reason: NotifNudgeReason, delay: number) => {
+    if (!FEATURES.notifAskInContext) return;
+    setTimeout(() => setNotifReason(r => r ?? reason), delay);
+  }, []);
   const [unreadCount, setUnreadCount] = useState(0);
   // Nb d'amis acceptés — sert à savoir si le nouvel utilisateur a déjà lancé son cercle.
   // null = pas encore chargé (évite d'afficher la carte d'activation par erreur).
@@ -412,6 +421,10 @@ export function Main({ onPost, navIntent, onNavIntentHandled }: {
 
   // Rythme arrivé à échéance (phase 31) : clos en base, et le bilan s'ouvre une fois (« 41 séances sur 48, 85 % »).
   const [bilan, setBilan] = useState<(DoneObjective & { per_week: number; starts_at: string | null; deadline: string }) | null>(null);
+  // De retour dans le fil juste après un post : la demande arrive une fois le fil affiché.
+  useEffect(() => {
+    if (postedAt && Date.now() - postedAt < 15 * 1000) askNotifs('posted', 1500);
+  }, [postedAt, askNotifs]);
   const [journeyId, setJourneyId] = useState<string | null>(null);
   const bilanShown = useRef(new Set<string>());
   const closeEndedRhythms = async (list: Objective[]) => {
@@ -661,7 +674,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled }: {
       overlay
       currentUserId={userId}
       backdropUrl={myAvatar}
-      onClose={() => { setShowActivity(false); setUnreadCount(0); setAppBadge(0); }}
+      onClose={() => { setShowActivity(false); setUnreadCount(0); setAppBadge(0); askNotifs('reaction', 450); }}
       onViewProfile={openProfile}
       onOpenFriends={() => { setShowActivity(false); setUnreadCount(0); setTab('friends'); }}
       onDuoReply={(authorId) => onPost({ duoWith: authorId })}
@@ -690,6 +703,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled }: {
         onClose={() => setBilan(null)}
       />
       <JourneyModal objectiveId={journeyId} own from="bilan" onClose={() => setJourneyId(null)} />
+      {/* Jamais par-dessus le bilan d'un objectif fini ou la création d'objectif : la demande attend son tour. */}
+      <NotifNudge userId={userId} reason={bilan || showCreateModal || firstObj || journeyId ? null : notifReason} onDone={() => setNotifReason(null)} />
 
       <View style={[s.header, { paddingTop: insets.top + 6 }, tab === 'profile' && { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }]}>
         {/* Sur le profil, l'en-tête flotte par-dessus la photo : un fondu noir derrière
