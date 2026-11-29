@@ -22,13 +22,13 @@ embarque tout le code actuel : cloche, fil de découverte, et les nouveautés ci
    les 3 jours, 4 fois en tout.
 3. **Étape « Ta photo »** dans l'accueil express, entre l'objectif et le lien d'invitation, avec un « Plus tard ».
 4. **Quoi de neuf** réécrit (`src/lib/changelog.ts`, id `maj-1.9-rythme`).
-
 5. **Féliciter un ami** sous la carte « Objectif terminé » du fil (`src/components/CircleWinsCard.tsx`) : 4 réactions
    (👏 🔥 🏆 💪). Une touche envoie « Eli te félicite 👏 », une seule fois par objectif, et la carte affiche « Tu as
    félicité Eli ». Sur ta propre carte : « Nathan et Eli te félicitent ». Demande la phase SQL 41
    (`supabase/phase41-feliciter.sql`) et `send-push` redéployée. Interrupteur `congratsWins`.
 
-Les points 2, 3 et 5 ont chacun un interrupteur dans `src/lib/features.ts` (`notifAskInContext`, `quickPhotoStep`).
+Les points 2, 3 et 5 ont chacun un interrupteur dans `src/lib/features.ts` (`notifAskInContext`, `quickPhotoStep`,
+`congratsWins`).
 
 Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 
@@ -60,7 +60,7 @@ Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 ## Pour publier
 
 1. Déployer `notify-moment` et `send-push`, puis appliquer `phase41-feliciter.sql` (dans cet ordre : sans le
-   nouveau `send-push`, une félicitation partirait sans texte).
+   nouveau `send-push`, une félicitation serait enregistrée sans aucune notification envoyée).
 2. `eas build --platform ios --profile production` puis `eas submit --platform ios`.
 3. `eas update --channel production` pour donner le Quoi de neuf et la demande de notifications aux versions déjà
    installées.
