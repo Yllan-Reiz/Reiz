@@ -36,7 +36,8 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVI
 
 const DAY = 24 * 60 * 60 * 1000;
 const WINDOW_FROM = 9 * 60;
-const WINDOW_TO = 21 * 60;
+// 30/11/2026 (Yllan, séances vers 21 h 30) : jusqu'à 22 h. Avant : 20 h 50 au plus tard, 9 membres y étaient bloqués.
+const WINDOW_TO = 22 * 60;
 const DEFAULT_SESSION = 18 * 60;
 const JITTER = 30;
 const BUNDLE_ID = 'com.yllan.reiz';
@@ -381,7 +382,7 @@ Deno.serve(async (req) => {
       if (kind === 'session') {
         const habit = habitOn(u, L.dow);
         if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, heure ${habit.from}`);
-        minutes = clamp(habit.minutes + Math.round((Math.random() * 2 - 1) * JITTER), WINDOW_FROM, WINDOW_TO - 10);
+        minutes = clamp(habit.minutes + Math.round((Math.random() * 2 - 1) * JITTER), WINDOW_FROM, WINDOW_TO);
       } else {
         minutes = 10 * 60 + Math.floor(Math.random() * 10 * 60);
       }
