@@ -326,9 +326,6 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   const filled = FEATURES.notifsAfterGoal
     ? (!step || step === 'name' ? 1 : 2 + flow.indexOf(step))
     : step === 'invite' || step === 'notifs' ? total : step === 'photo' ? 3 : step === 'objective' ? 2 : 1;
-  // Le rappel montré sur l'écran des notifications, tiré de l'objectif qui vient d'être écrit.
-  const goalPerWeek = result.goal?.kind === 'rhythm' ? result.goal.perWeek ?? null : null;
-  const reminderBody = goalPerWeek === 1 ? t('quick.notifsMockOne') : goalPerWeek ? t('quick.notifsMockRhythm', { n: goalPerWeek }) : t('quick.notifsMockGoal');
 
   // La barre du bas : elle suit le clavier. Vide tant que les étapes ne sont pas connues.
   const footer = (
@@ -467,10 +464,10 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
                       <Text style={title} maxFontSizeMultiplier={1.2}>{t('quick.notifsTitle')}</Text>
                       <Text style={sub}>{t('quick.notifsSub')}</Text>
                     </Rise>
-                    {/* Son rappel à lui, tiré de l'objectif écrit juste avant, puis ce que fait son cercle. */}
+                    {/* 30/11 : le rappel de séance tiré de l'objectif est retiré (Yllan : les nouveaux ne comprendraient pas).
+                        Reste ce que fait son cercle. */}
                     <View style={{ marginTop: 26, gap: 10 }}>
                       {[
-                        { a: t('quick.notifsMockTitle'), b: reminderBody, w: t('quick.notifsMockWhen'), mine: true },
                         { a: t('welcome.mock2Title'), b: t('welcome.mock2Body'), w: t('welcome.mock2When'), mine: false },
                       ].map((m, i) => (
                         <Rise key={i} delay={100 + i * 70}>
