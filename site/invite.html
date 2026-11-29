@@ -46,19 +46,18 @@
     <h1 id="title">Tu es invité<span id="byName"></span> dans un cercle Reiz.</h1>
     <p class="sub">Sur Reiz, ton cercle voit ta progression chaque jour. Pas d'excuse, pas d'abandon.</p>
 
-    <a class="btn btn-primary" id="openApp" href="#">Ouvrir dans Reiz →</a>
-    <a class="btn btn-secondary" id="download" href="#">Télécharger l'app</a>
+    <a class="btn btn-primary" id="download" href="#">Télécharger Reiz</a>
+    <a class="btn btn-secondary" id="openApp" href="#">J'ai déjà l'app : l'ouvrir</a>
 
     <!-- Affiché seulement dans le navigateur intégré d'Instagram, TikTok, etc. : il ne sait pas ouvrir l'app. -->
     <div class="note hidden" id="inAppNote">
       <strong>Tu es dans le navigateur d'Instagram.</strong><br />
-      Pour ouvrir l'app, touche les trois points <strong>•••</strong> (en haut à droite), puis <strong>« Ouvrir dans Safari »</strong>, et touche « Ouvrir dans Reiz ».
+      Pour ouvrir l'app, touche les trois points <strong>•••</strong> (en haut à droite), puis <strong>« Ouvrir dans Safari »</strong>, et touche « J'ai déjà l'app ».
     </div>
 
     <div class="fallback" id="fallback">
       <p>
-        Déjà l'app installée ? Touche « Ouvrir dans Reiz ».<br />
-        Sinon, télécharge-la puis <span id="searchHint">cherche ton parrain dans l'onglet Amis</span>.
+        <span id="searchHint">Télécharge l'app, puis cherche ton parrain dans l'onglet Amis.</span>
       </p>
     </div>
   </div>
@@ -70,7 +69,23 @@
 
       var params = new URLSearchParams(window.location.search);
       var ref = (params.get('ref') || '').replace(/^@/, '').trim();
-      var deepLink = ref ? 'reiz://invite?ref=' + encodeURIComponent(ref) : 'reiz://';
+      // Lien personnel (1.4) : ?c=CODE. La personne qui s'inscrit avec devient amie tout de suite avec celle qui invite.
+      var code = (params.get('c') || '').trim().toLowerCase();
+      if (!/^[a-z0-9]{6,16}$/.test(code)) code = '';
+      var deepLink = code ? 'reiz://invite?c=' + code : ref ? 'reiz://invite?ref=' + encodeURIComponent(ref) : 'reiz://';
+
+      // On note que ce lien a été ouvert : si l'app est installée juste après, elle retrouve l'invitation à
+      // l'inscription. Seule une empreinte du réseau est gardée, 48 h au plus (voir la politique de confidentialité).
+      if (code) {
+        try {
+          fetch('https://vpaizbtetwsnvbpmeuab.supabase.co/rest/v1/rpc/invite_click', {
+            method: 'POST',
+            keepalive: true,
+            headers: { 'Content-Type': 'application/json', apikey: 'sb_publishable_dAHRrHfSQvNwm1LEpNw5Ww_EOTyejXT', Authorization: 'Bearer sb_publishable_dAHRrHfSQvNwm1LEpNw5Ww_EOTyejXT' },
+            body: JSON.stringify({ p_code: code })
+          }).catch(function () {});
+        } catch (e) {}
+      }
 
       var openApp = document.getElementById('openApp');
       var download = document.getElementById('download');
@@ -79,13 +94,39 @@
       var note = document.getElementById('inAppNote');
 
       openApp.setAttribute('href', deepLink);
-      if (ref) {
+      var title = document.getElementById('title');
+      if (code) {
+        searchHint.textContent = 'Inscris-toi aujourd\'hui avec ce téléphone : tu retrouveras la personne qui t\'a invité dans tes amis.';
+        // Prénom et @pseudo de celui qui invite. Sans réponse, la page garde son texte général.
+        try {
+          fetch('https://vpaizbtetwsnvbpmeuab.supabase.co/rest/v1/rpc/invite_preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', apikey: 'sb_publishable_dAHRrHfSQvNwm1LEpNw5Ww_EOTyejXT', Authorization: 'Bearer sb_publishable_dAHRrHfSQvNwm1LEpNw5Ww_EOTyejXT' },
+            body: JSON.stringify({ p_code: code })
+          }).then(function (r) { return r.ok ? r.json() : null; }).then(function (who) {
+            if (!who || !who.name) return;
+            // Prénom et pseudo viennent de la base : écrits comme du texte, jamais comme du HTML.
+            title.textContent = who.name + ' t\'invite dans son cercle Reiz.';
+            document.title = who.name + ' t\'invite sur Reiz';
+            searchHint.textContent = 'Inscris-toi aujourd\'hui avec ce téléphone : ' + who.name + ' te retrouve tout de suite dans tes amis.';
+            if (who.username) {
+              searchHint.appendChild(document.createElement('br'));
+              searchHint.appendChild(document.createTextNode('Sinon, cherche '));
+              var t2 = document.createElement('span');
+              t2.className = 'tag';
+              t2.textContent = '@' + who.username;
+              searchHint.appendChild(t2);
+              searchHint.appendChild(document.createTextNode(' dans l\'onglet Amis.'));
+            }
+          }).catch(function () {});
+        } catch (e) {}
+      } else if (ref) {
         byName.textContent = ' par @' + ref;
         // Le pseudo vient de l'adresse : on l'écrit comme du texte, jamais comme du HTML.
         var tag = document.createElement('span');
         tag.className = 'tag';
         tag.textContent = '@' + ref;
-        searchHint.textContent = 'cherche ';
+        searchHint.textContent = 'Télécharge l\'app, puis cherche ';
         searchHint.appendChild(tag);
         searchHint.appendChild(document.createTextNode(' dans l\'onglet Amis'));
       }
@@ -100,6 +141,7 @@
         download.textContent = 'Bientôt sur Android';
         download.removeAttribute('href');
         download.style.opacity = '0.6';
+        download.className = 'btn btn-secondary';
       } else {
         download.setAttribute('href', IOS_URL);
       }
