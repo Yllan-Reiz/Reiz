@@ -85,6 +85,8 @@ type Texts = {
   weekRiskTitle: string; weekRiskBodyOne: string; weekRiskBody: string; weekCardTitleOne: string; weekCardTitle: string; weekCardSubtitle: string; dayCardTitle: string;
   momentSessionTitle: string; momentRecoveryTitle: string; momentSession: string[]; momentRecovery: string[];
   momentFriendsOne: string; momentFriends: string;
+  // Rythme appris (30/11/2026) : annoncé une fois, quand Reiz découvre les jours de séance.
+  rhythmTitle: string; rhythmBody: string; dayNames: string[]; and: string;
 };
 
 export const T: Record<Lang, Texts> = {
@@ -145,6 +147,7 @@ export const T: Record<Lang, Texts> = {
       'Chaque jour compte. Poste ta progression.',
       'Ton cercle progresse. Tu ne veux pas rester en arrière ?',
     ],
+    rhythmTitle: "Reiz a compris ton rythme", rhythmBody: "Tes jours de séance : {days}. Ton rappel arrivera ces jours-là, à ton heure habituelle.", dayNames: ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"], and: " et ",
     weekRiskTitle: "Ta semaine se joue aujourd'hui", weekRiskBodyOne: "Il te reste 1 séance à poster avant minuit pour tenir ta semaine.", weekRiskBody: "Encore {n} séances à poster cette semaine, et plus un jour de marge. Poste celle d'aujourd'hui.", weekCardTitleOne: "Encore 1 séance cette semaine", weekCardTitle: "Encore {n} séances cette semaine", weekCardSubtitle: "Poste avant minuit pour tenir ta semaine",
     dayCardTitle: "Ta séance du jour",
     momentSessionTitle: "⚡ Ta séance du jour", momentRecoveryTitle: "🛌 Ta récup du jour",
@@ -221,6 +224,7 @@ export const T: Record<Lang, Texts> = {
       'Every day counts. Post your progress.',
       "Your circle is moving forward. Don't fall behind.",
     ],
+    rhythmTitle: "Reiz learned your rhythm", rhythmBody: "Your training days: {days}. Your reminder will come on those days, at your usual time.", dayNames: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], and: " and ",
     weekRiskTitle: "Your week is decided today", weekRiskBodyOne: "You have 1 session left to post before midnight to keep your week.", weekRiskBody: "{n} sessions left to post this week, and no spare day. Post today's.", weekCardTitleOne: "1 session left this week", weekCardTitle: "{n} sessions left this week", weekCardSubtitle: "Post before midnight to keep your week",
     dayCardTitle: "Your session of the day",
     momentSessionTitle: "⚡ Your session of the day", momentRecoveryTitle: "🛌 Your recovery of the day",
@@ -297,6 +301,7 @@ export const T: Record<Lang, Texts> = {
       'Cada día cuenta. Publica tu progreso.',
       'Tu círculo avanza. ¿No querrás quedarte atrás?',
     ],
+    rhythmTitle: "Reiz ha entendido tu ritmo", rhythmBody: "Tus días de entreno: {days}. Tu recordatorio llegará esos días, a tu hora de siempre.", dayNames: ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"], and: " y ",
     weekRiskTitle: "Tu semana se decide hoy", weekRiskBodyOne: "Te queda 1 sesión por publicar antes de medianoche para cumplir tu semana.", weekRiskBody: "Te quedan {n} sesiones por publicar esta semana y ningún día de margen. Publica la de hoy.", weekCardTitleOne: "Te queda 1 sesión esta semana", weekCardTitle: "Te quedan {n} sesiones esta semana", weekCardSubtitle: "Publica antes de medianoche para cumplir tu semana",
     dayCardTitle: "Tu sesión del día",
     momentSessionTitle: "⚡ Tu sesión del día", momentRecoveryTitle: "🛌 Tu recuperación del día",
@@ -373,6 +378,7 @@ export const T: Record<Lang, Texts> = {
       'כל יום נחשב. פרסמו את ההתקדמות.',
       'המעגל שלך מתקדם. לא רוצים להישאר מאחור?',
     ],
+    rhythmTitle: "Reiz הבין את הקצב שלכם", rhythmBody: "ימי האימון שלכם: {days}. התזכורת תגיע בימים האלה, בשעה הרגילה שלכם.", dayNames: ["שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון"], and: " ו",
     weekRiskTitle: "השבוע שלכם מוכרע היום", weekRiskBodyOne: "נשאר לכם אימון אחד לפרסם לפני חצות כדי לעמוד בשבוע.", weekRiskBody: "נשארו {n} אימונים לפרסם השבוע, ואין יום מרווח. פרסמו את של היום.", weekCardTitleOne: "נשאר אימון אחד השבוע", weekCardTitle: "נשארו {n} אימונים השבוע", weekCardSubtitle: "פרסמו לפני חצות כדי לעמוד בשבוע",
     dayCardTitle: "האימון של היום",
     momentSessionTitle: "⚡ האימון של היום", momentRecoveryTitle: "🛌 ההתאוששות של היום",

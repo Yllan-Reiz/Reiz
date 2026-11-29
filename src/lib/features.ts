@@ -92,8 +92,10 @@ export const FEATURES = {
   // ---- 1.7 (30/11/2026)
   /** Écran des notifications de l'inscription refait : juste après l'objectif (plus en dernier, après le lien), il
    *  montre le rappel de séance tiré de l'objectif écrit, et la demande du téléphone part au toucher. Mesure du
-   *  30/11 : 5 inscrits sur 6 passaient l'ancien écran. À `false`, l'ancien écran revient, en fin d'inscription. */
-  notifsAfterGoal: true,
+   *  30/11 : 5 inscrits sur 6 passaient l'ancien écran. À `false`, l'ancien écran revient, en fin d'inscription.
+   *  REMIS À `false` le 30/11 à la demande de Yllan : l'écran « Activer les notifications » de base reste, et la 1.6
+   *  redemande ensuite au bon moment (les deux mondes). */
+  notifsAfterGoal: false,
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
