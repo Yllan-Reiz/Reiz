@@ -144,7 +144,7 @@ Deno.serve(async (req) => {
   const since60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
 
-  const [usersRes, objRes, updRes, momRes, friendsRes, unreadRes, logRes, duelRes, cardRes, rhythmLogRes] = await Promise.all([
+  const [usersRes, objRes, updRes, momRes, friendsRes, unreadRes, logRes, duelRes, cardRes] = await Promise.all([
     supabase.from('users').select('id, full_name, push_token, language, timezone, notif_encouragement, created_at'),
     supabase.from('objectives').select('id, user_id, emoji, title, current_value, target_value, unit, is_completed, training_days, per_week, starts_at, deadline, completed_at').order('created_at'),
     supabase.from('updates').select('user_id, created_at, moment, objectives(visibility)').gte('created_at', since60),
@@ -154,7 +154,6 @@ Deno.serve(async (req) => {
     supabase.from('encouragement_log').select('user_id, ref').gte('sent_at', since14),
     supabase.from('duo_challenges').select('challenger_id, opponent_id, starts_at, ends_at').eq('status', 'active'),
     supabase.from('live_activity_tokens').select('user_id, token'),
-    supabase.from('encouragement_log').select('user_id, ref, sent_at').eq('kind', 'rhythm'),
   ]);
   if (momRes.error) return new Response(`moments: ${momRes.error.message}`, { status: 500 });
 
@@ -465,51 +464,12 @@ Deno.serve(async (req) => {
     done.push({ user_id: u.id, day: m.day, skipped: !carded && !u.push_token ? 'no_push' : null });
   }
 
-  // ---- Rythme appris (30/11/2026, demande de Yllan : « quand l'app comprend quand tu t'entraînes, une notification
-  // réactive »). Une seule fois par rythme : « Reiz a compris ton rythme : lundi, mardi et jeudi. » Entre 12 h et 20 h,
-  // jamais dans le même passage qu'un rappel, au plus une par semaine (le rythme peut bouger quand la semaine tourne),
-  // et seulement si le rythme vient en partie des posts (jours appris). Sans notifications, l'app l'annonce à
-  // l'ouverture (NotifNudge, « Reiz a compris ton rythme »).
-  const rhythmLogs = (rhythmLogRes.data || []) as { user_id: string; ref: string; sent_at: string }[];
-  const alreadyPushed = new Set(pushes.map(p => p.to));
-  const rhythmPushes: any[] = [];
-  for (const u of users) {
-    const plan = plans.get(u.id);
-    if (!plan || !u.push_token || u.notif_encouragement === false || alreadyPushed.has(u.push_token)) continue;
-    const L = local(u.timezone);
-    if (L.minutes < 12 * 60 || L.minutes >= 20 * 60) continue;
-    if (!learnedDays(u)) continue;
-    const rhythm = rhythmOf(u, plan);
-    if (!rhythm.days || rhythm.days.size === 0) continue;
-    const days = [...rhythm.days].sort((a, b) => a - b);
-    const ref = `rhythm:${days.join('')}`;
-    const mine = rhythmLogs.filter(r => r.user_id === u.id);
-    if (mine.some(r => r.ref === ref)) continue;
-    if (mine.some(r => now.getTime() - new Date(r.sent_at).getTime() < 7 * DAY)) continue;
-    const t = T[asLang(u.language)];
-    const dayWords = days.map(d => t.dayNames[d - 1]);
-    const list = dayWords.length === 1 ? dayWords[0] : dayWords.slice(0, -1).join(', ') + t.and + dayWords[dayWords.length - 1];
-    rhythmPushes.push({
-      to: u.push_token,
-      title: t.rhythmTitle,
-      body: fill(t.rhythmBody, { days: list }),
-      sound: 'default',
-      badge: (unread.get(u.id) || 0) + 1,
-      data: { type: 'rhythm' },
-      _who: u.full_name,
-      _ref: ref,
-      _uid: u.id,
-    });
-  }
-
   if (dry) {
     const soon = created.concat((momRes.data || []).filter((x: any) => !x.sent_at))
       .map((x: any) => ({ user: nameOf.get(x.user_id), kind: x.kind, at: new Date(x.at).toLocaleString('fr-FR', { timeZone: local(tzOf.get(x.user_id)).zone }), why: whyOf.get(x.user_id) }));
     // Le rythme de chacun, même ceux qui n'ont pas de moment aujourd'hui (jour de repos appris).
     const rhythm = users.filter((u: any) => plans.has(u.id)).map((u: any) => ({ user: u.full_name, days: rhythmOf(u, plans.get(u.id)!).why }));
-    // Les annonces de rythme qui partiraient à ce passage (entre 12 h et 20 h), et celles qui attendent.
-    const rhythmNews = rhythmPushes.map(p => ({ user: p._who, title: p.title, body: p.body }));
-    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), rhythmNews, moments: soon, rhythm }, null, 2), { headers: { 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon, rhythm }, null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
   if (created.length > 0) await supabase.from('moments').upsert(created, { onConflict: 'user_id,day', ignoreDuplicates: true });
   for (let i = 0; i < pushes.length; i += 100) {
@@ -519,18 +479,10 @@ Deno.serve(async (req) => {
       body: JSON.stringify(pushes.slice(i, i + 100).map(({ _who, _kind, ...p }) => p)),
     });
   }
-  for (let i = 0; i < rhythmPushes.length; i += 100) {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rhythmPushes.slice(i, i + 100).map(({ _who, _ref, _uid, ...p }) => p)),
-    });
-  }
-  for (const p of rhythmPushes) logs.push({ user_id: p._uid, kind: 'rhythm', ref: p._ref });
   if (logs.length > 0) await supabase.from('encouragement_log').insert(logs);
   const sentAt = new Date().toISOString();
   for (const d of done) {
     await supabase.from('moments').update({ sent_at: sentAt, skipped: d.skipped }).eq('user_id', d.user_id).eq('day', d.day);
   }
-  return new Response(`Moments: ${created.length} tirés, ${pushes.length} envoyés, ${done.length - pushes.length} écartés, ${rhythmPushes.length} rythmes annoncés`);
+  return new Response(`Moments: ${created.length} tirés, ${pushes.length} envoyés, ${done.length - pushes.length} écartés`);
 });
