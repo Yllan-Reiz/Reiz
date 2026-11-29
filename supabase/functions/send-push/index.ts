@@ -295,6 +295,16 @@ Deno.serve(async (req) => {
       title = fill(t.nudgeTitle, { name });
       body = t.nudgeBody;
       break;
+    case 'congrats': {
+      // Un ami te félicite pour un objectif tenu (phase 41, fonction congratulate_win, une fois par objectif et par ami).
+      const { data: won } = n.objective_id
+        ? await supabase.from('objectives').select('emoji, title').eq('id', n.objective_id).maybeSingle()
+        : { data: null };
+      const wonLabel = won ? `${(won as any).emoji || ''} ${(won as any).title}`.trim() : '';
+      title = fill(t.congratsTitle, { name, emoji: n.emoji || '👏' }).trim();
+      body = wonLabel ? fill(t.congratsBody, { obj: wonLabel }) : t.congratsBodyNoObj;
+      break;
+    }
     case 'friend_post': {
       // Le post qui fait franchir la cible (100 %, alors que le post d'avant sur cet objectif était en dessous) :
       // « 🏆 Léa a atteint son objectif ». Même type friend_post : les versions installées l'affichent comme avant.

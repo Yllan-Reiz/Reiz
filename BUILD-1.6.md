@@ -23,7 +23,12 @@ embarque tout le code actuel : cloche, fil de découverte, et les nouveautés ci
 3. **Étape « Ta photo »** dans l'accueil express, entre l'objectif et le lien d'invitation, avec un « Plus tard ».
 4. **Quoi de neuf** réécrit (`src/lib/changelog.ts`, id `maj-1.9-rythme`).
 
-Les points 2 et 3 ont chacun un interrupteur dans `src/lib/features.ts` (`notifAskInContext`, `quickPhotoStep`).
+5. **Féliciter un ami** sous la carte « Objectif terminé » du fil (`src/components/CircleWinsCard.tsx`) : 4 réactions
+   (👏 🔥 🏆 💪). Une touche envoie « Eli te félicite 👏 », une seule fois par objectif, et la carte affiche « Tu as
+   félicité Eli ». Sur ta propre carte : « Nathan et Eli te félicitent ». Demande la phase SQL 41
+   (`supabase/phase41-feliciter.sql`) et `send-push` redéployée. Interrupteur `congratsWins`.
+
+Les points 2, 3 et 5 ont chacun un interrupteur dans `src/lib/features.ts` (`notifAskInContext`, `quickPhotoStep`).
 
 Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 
@@ -44,6 +49,8 @@ Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 
 ## Jamais testé en réel
 
+- La notification « te félicite » de bout en bout (envoi coupé pendant l'essai pour ne rien envoyer à Eli). Au
+  simulateur : la rangée de réactions, le message d'échec, et l'état « Tu as félicité Eli ».
 - La fenêtre de notifications sur un vrai iPhone, dans les deux cas (jamais demandé, déjà refusé).
 - L'envoi réel de la photo depuis l'accueil avec un compte neuf.
 - Les rappels appris : à suivre dans la table `moments` après le déploiement (essai à blanc : `?dry=1`, qui liste le
@@ -52,7 +59,8 @@ Pas dans ce build : les vidéos groupées par objectif (idée à préciser).
 
 ## Pour publier
 
-1. Déployer `notify-moment` (serveur, effet immédiat pour tout le monde).
+1. Déployer `notify-moment` et `send-push`, puis appliquer `phase41-feliciter.sql` (dans cet ordre : sans le
+   nouveau `send-push`, une félicitation partirait sans texte).
 2. `eas build --platform ios --profile production` puis `eas submit --platform ios`.
 3. `eas update --channel production` pour donner le Quoi de neuf et la demande de notifications aux versions déjà
    installées.

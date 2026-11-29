@@ -84,6 +84,9 @@ export const FEATURES = {
   /** Étape « Ta photo » dans l'accueil express, entre l'objectif et le lien d'invitation (la 1.4 l'avait retirée :
    *  30 membres sur 69 avaient une photo au 29/11). */
   quickPhotoStep: true,
+  /** Féliciter un ami sous la carte « Objectif terminé » du fil (4 réactions, une notification « X te félicite »), et
+   *  voir qui t'a félicité sur ta propre carte. Demande la phase 41 (congratulate_win, my_congrats). */
+  congratsWins: true,
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */

@@ -79,6 +79,8 @@ function copyOf(e: Entry): { who: string; action: string; context?: string } {
     case 'comment': return { who, action: t('activity.commented'), context: quote };
     case 'reply': return { who, action: t('activity.replied'), context: quote };
     case 'nudge': return { who, action: tp('activity.nudged', count), context: t('activity.nudgedSub') };
+    // Félicitations pour un objectif tenu (phase 41, carte « Objectif terminé » du fil).
+    case 'congrats': return { who, action: t('activity.congrats', { emoji: n.emoji || '👏' }), context: n.objectives?.title ? n.objectives.title.trim() : undefined };
     case 'friend_post': {
       // La légende n'est ajoutée que si elle apporte quelque chose (souvent elle reprend le nom de l'objectif).
       const caption = n.preview && n.preview.trim().toLowerCase() !== (post?.title || '').trim().toLowerCase() ? clip(n.preview, 50) : '';
@@ -102,7 +104,7 @@ function copyOf(e: Entry): { who: string; action: string; context?: string } {
 // Petite pastille d'icône posée sur la photo : on repère le type d'un coup d'œil.
 const ICON: Record<string, any> = {
   nudge: 'flash', reaction: 'heart', comment_like: 'heart', comment: 'chatbubble', reply: 'chatbubble', friend_post: 'camera', tag_endorse: 'ribbon',
-  at_gym: 'location', duo_tag: 'people', friend_accept: 'checkmark', invite_joined: 'person-add', challenge_accept: 'flash', challenge_result: 'trophy', new_objective: 'flag',
+  at_gym: 'location', duo_tag: 'people', friend_accept: 'checkmark', invite_joined: 'person-add', challenge_accept: 'flash', challenge_result: 'trophy', new_objective: 'flag', congrats: 'trophy',
 };
 
 /** « à l'instant », « 12 min », « 3 h », « 2 j » : court, pour ne pas encombrer la ligne. */

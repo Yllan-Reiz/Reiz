@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Image } from 'react-native';
+import { View, Text, TouchableOpacity, Image, Alert } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { loadFriendIds } from '../lib/circle';
 import { supabase } from '../lib/supabase';
@@ -7,6 +8,7 @@ import { signAvatars } from '../lib/storage';
 import { loadJourney } from '../lib/journey';
 import { num } from '../lib/helpers';
 import { track } from '../lib/track';
+import { FEATURES } from '../lib/features';
 import { GlassSurface } from './GlassSurface';
 import { JourneyModal } from './JourneyModal';
 import { F } from '../styles';
@@ -18,6 +20,10 @@ import { t, dirIcon } from '../i18n';
 // combien de séances, les dernières images, et le parcours complet d'un geste (JourneyModal).
 //   seulement les rythmes tenus à 60 % ou plus : on ne met pas en avant la période ratée d'un ami
 //   la visibilité reste celle de la base (un objectif privé ou réservé aux proches n'arrive pas ici)
+// Féliciter (29/11/2026, idée de Yllan : « dommage qu'on ne puisse pas interagir avec elle ») : sous la carte d'un ami,
+// 4 réactions. Une touche envoie « Eli te félicite 👏 » (congratulate_win, phase 41), une seule fois par objectif.
+// Sur ta propre carte : qui t'a félicité. Interrupteur : FEATURES.congratsWins.
+const CONGRATS = ['👏', '🔥', '🏆', '💪'];
 
 const WINDOW_HOURS = 72;
 const MIN_PCT = 60;
@@ -25,10 +31,14 @@ const MAX_WINS = 3;
 const THUMBS = 4;
 
 type Win = { id: string; userId: string; title: string; done: number; total: number; name: string; avatar: string | null; thumbs: string[] };
+type Received = { names: string[]; emojis: string[] };
 
 export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: string; reloadKey?: number; onOpenProfile?: (id: string) => void }) {
   const [wins, setWins] = useState<Win[]>([]);
   const [open, setOpen] = useState<Win | null>(null);
+  // Mes félicitations déjà envoyées (objectif -> emoji), et celles reçues sur mes propres cartes.
+  const [sent, setSent] = useState<Record<string, string>>({});
+  const [received, setReceived] = useState<Record<string, Received>>({});
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -56,6 +66,28 @@ export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: s
       };
     });
     setWins(base);
+    if (FEATURES.congratsWins) {
+      const theirs = base.filter(w => w.userId !== userId).map(w => w.id);
+      const mineIds = base.filter(w => w.userId === userId).map(w => w.id);
+      // Avant la phase 41 la fonction n'existe pas : l'erreur est ignorée, les boutons restent proposés.
+      if (theirs.length) supabase.rpc('my_congrats', { p_objectives: theirs }).then(({ data }) => {
+        if (data) setSent(Object.fromEntries((data as { objective_id: string; emoji: string }[]).map(r => [r.objective_id, r.emoji])));
+      }, () => {});
+      if (mineIds.length) supabase.from('notifications')
+        .select('objective_id, emoji, created_at, actor:users!notifications_actor_id_fkey(full_name)')
+        .eq('recipient_id', userId).eq('type', 'congrats').in('objective_id', mineIds).order('created_at', { ascending: true })
+        .then(({ data }) => {
+          const by: Record<string, Received> = {};
+          ((data || []) as any[]).forEach(r => {
+            const b = by[r.objective_id] || { names: [], emojis: [] };
+            const first = (r.actor?.full_name || '').split(' ')[0];
+            if (first && !b.names.includes(first)) b.names.push(first);
+            if (r.emoji && !b.emojis.includes(r.emoji)) b.emojis.push(r.emoji);
+            by[r.objective_id] = b;
+          });
+          setReceived(by);
+        }, () => {});
+    }
     // Les images arrivent ensuite, sans retarder la carte (vignettes des vidéos comprises).
     base.forEach(w => {
       loadJourney(w.id).then(j => {
@@ -66,6 +98,26 @@ export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: s
   }, [userId]);
 
   useEffect(() => { load(); }, [load, reloadKey]);
+
+  // Tout de suite à l'écran, l'envoi derrière. Refusé (plus amis, objectif devenu privé, réseau) : on revient en arrière.
+  const congratulate = async (w: Win, emoji: string) => {
+    if (sent[w.id]) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    setSent(prev => ({ ...prev, [w.id]: emoji }));
+    track('win_congrats', { emoji }, 'feed');
+    const { data, error } = await supabase.rpc('congratulate_win', { p_objective: w.id, p_emoji: emoji });
+    if (error || (data !== 'sent' && data !== 'already')) {
+      setSent(prev => { const next = { ...prev }; delete next[w.id]; return next; });
+      Alert.alert(t('wins.congrats', { name: w.name }), t('wins.congratsFailed'));
+    }
+  };
+  const receivedLine = (r: Received) => {
+    const emojis = r.emojis.slice(0, 4).join('');
+    const [a, b] = r.names;
+    if (r.names.length === 1) return t('wins.receivedOne', { a, emojis });
+    if (r.names.length === 2) return t('wins.receivedTwo', { a, b, emojis });
+    return t('wins.receivedMore', { a, b, n: r.names.length - 2, emojis });
+  };
 
   if (wins.length === 0) return null;
   return (
@@ -108,6 +160,30 @@ export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: s
                     <Image key={`${uri}.${i}`} source={{ uri }} style={{ flex: 1, aspectRatio: w.thumbs.length === 1 ? 16 / 10 : w.thumbs.length === 2 ? 1 : 3 / 4, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.08)' }} />
                   ))}
                 </View>
+              )}
+
+              {FEATURES.congratsWins && !mine && (
+                sent[w.id] ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.08)' }} accessibilityLiveRegion="polite">
+                    <Ionicons name="checkmark-circle" size={18} color="#fff" />
+                    <Text style={{ flex: 1, color: '#fff', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1}>{t('wins.congratsSent', { name: w.name, emoji: sent[w.id] })}</Text>
+                  </View>
+                ) : (
+                  <View style={{ marginTop: 14 }}>
+                    <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13, fontFamily: F.semibold }} numberOfLines={1}>{t('wins.congrats', { name: w.name })}</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                      {CONGRATS.map(e => (
+                        <TouchableOpacity key={e} onPress={() => congratulate(w, e)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={t('wins.congratsWith', { name: w.name, emoji: e })}
+                          style={{ flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+                          <Text style={{ fontSize: 20 }} maxFontSizeMultiplier={1.2}>{e}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )
+              )}
+              {FEATURES.congratsWins && mine && !!received[w.id] && (
+                <Text style={{ color: '#fff', fontSize: 14, lineHeight: 19, fontFamily: F.semibold, marginTop: 14 }} numberOfLines={2}>{receivedLine(received[w.id])}</Text>
               )}
 
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 14 }}>
