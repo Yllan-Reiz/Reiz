@@ -96,6 +96,17 @@ export const FEATURES = {
    *  REMIS À `false` le 30/11 à la demande de Yllan : l'écran « Activer les notifications » de base reste, et la 1.6
    *  redemande ensuite au bon moment (les deux mondes). */
   notifsAfterGoal: false,
+
+  // ---- Audit du 30/11/2026 (AUDIT-2026-11-30.md). Chaque ligne passée à `false` ramène l'app d'avant, telle quelle.
+  /** Photos et vidéos plus nettes à l'envoi. Photo : 2048 px au lieu de 1440 (elle était agrandie de 20 à 60 % dans le
+   *  cadre du fil d'un iPhone récent). Photo de profil : 1080 px au lieu de 720, et plus de double compression. Vidéo :
+   *  1080p à 3,5 Mb/s au lieu de 720p à 1,5 Mb/s, et la caméra de Reiz filme en haute qualité (sur iPhone, le réglage
+   *  « Medium » d'avant filmait en 480 x 360). Poids : environ x2 par photo et x2,3 par vidéo (réglages : MEDIA dans
+   *  src/lib/storage.ts). À `false` : les réglages d'avant. Ne touche pas aux médias déjà publiés. */
+  hdMedia: true,
+  /** Fil : l'empreinte floue de la séance (déjà calculée pour le fil de découverte) s'affiche à la place du cadre gris
+   *  pendant que la photo ou la vidéo arrive. À `false` : le cadre gris et l'icône de lecture d'avant. */
+  feedPlaceholders: true,
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */

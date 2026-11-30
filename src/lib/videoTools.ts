@@ -30,6 +30,8 @@ function thumbNative(): any | null {
 }
 
 export const trimAvailable = () => !!trimNative();
+/** Le module qui tire une image d'une vidéo est-il dans ce build ? */
+export const stillAvailable = () => !!thumbNative();
 
 /**
  * Ouvre l'éditeur plein écran pour garder au plus `maxSec` secondes d'une vidéo.

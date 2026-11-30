@@ -8,7 +8,7 @@ import { askCamera } from '../lib/mediaPerms';
 import * as Haptics from 'expo-haptics';
 import { supabase, currentUser } from '../lib/supabase';
 import { frError, inUnit, num, andList } from '../lib/helpers';
-import { uploadImage, uploadVideo, compressVideo, signAvatars, removeUpload } from '../lib/storage';
+import { uploadImage, uploadVideo, compressVideo, signAvatars, removeUpload, fileSize, UPLOAD_MAX_BYTES } from '../lib/storage';
 import { GlassIconButton } from '../components/ProfileSections';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Objective } from '../lib/types';
@@ -35,7 +35,12 @@ import { makeBlurhash } from '../lib/blurhash';
 // Vidéo de progression : 25 s max (15 s jusqu'à la 1.1). Au-delà, le fichier pèse
 // trop lourd pour la 4G et le fil devient une plateforme vidéo.
 const VIDEO_MAX_SEC = 25;
-const VIDEO_MAX_MB = 45;
+// Poids maximal AVANT allègement. Audit du 30/11/2026 : la limite de 45 Mo s'appliquait au fichier brut de la caméra,
+// alors qu'il est ramené à quelques Mo juste après. Une vidéo filmée en haute qualité (60 Mo pour 25 s) était refusée
+// pour rien. Le vrai garde-fou est maintenant après l'allègement (sendVideo, 50 Mo : la limite du serveur).
+const VIDEO_MAX_MB = FEATURES.hdMedia ? 400 : 45;
+// Ce que l'iPhone fournit avant notre allègement : en 1080p (720p avant), pour ne pas perdre de netteté en route.
+const EXPORT_PRESET = FEATURES.hdMedia ? ImagePicker.VideoExportPreset.H264_1920x1080 : ImagePicker.VideoExportPreset.H264_1280x720;
 
 // Aperçu de la vidéo choisie, muet et en boucle.
 function VideoPreview({ uri }: { uri: string }) {
@@ -130,6 +135,8 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
   // Photo ou vidéo prise dans Reiz (pas importée) : on propose de l'enregistrer dans la galerie.
   const [fromCamera, setFromCamera] = useState(false);
   const [savedToGallery, setSavedToGallery] = useState(false);
+  // Grand côté de la vidéo choisie (en pixels), quand le téléphone le donne : une vidéo en 720p reçoit un débit plus bas.
+  const videoSide = useRef<number | null>(null);
   // Amis du cercle, pour « Avec qui ? ». Réponse à un duo : l'auteur est déjà coché.
   const [friends, setFriends] = useState<{ id: string; full_name: string; avatar_url?: string | null }[]>([]);
   const [withIds, setWithIds] = useState<string[]>(duoWith ? [duoWith] : []);
@@ -294,6 +301,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
         Alert.alert(t('post.videoTooBigTitle'), t('post.videoTooBigText'));
         return;
       }
+      videoSide.current = asset.width && asset.height ? Math.max(asset.width, asset.height) : null;
       setMediaType('video');
     } else {
       setMediaType('image');
@@ -336,9 +344,11 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
           const result = await ImagePicker.launchCameraAsync({
             mediaTypes: ['videos'],
             videoMaxDuration: VIDEO_MAX_SEC,
-            // 720p suffit largement pour un écran de téléphone et divise le poids par ~4.
-            videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
-            videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium,
+            videoExportPreset: EXPORT_PRESET,
+            // Audit du 30/11/2026 : « Medium » fait filmer l'iPhone en 480 x 360 (réglage d'Apple « pour le Wi-Fi »).
+            // Une vidéo tournée dans Reiz était donc agrandie 3 fois dans le fil, d'où le flou. « High » filme en 1080p ;
+            // le poids est ramené ensuite par compressVideo.
+            videoQuality: FEATURES.hdMedia ? ImagePicker.UIImagePickerControllerQualityType.High : ImagePicker.UIImagePickerControllerQualityType.Medium,
           });
           if (!result.canceled) acceptAsset(result.assets[0], false, true);
         }
@@ -356,7 +366,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
             // couper une vidéo trop longue sur iPhone.
             allowsEditing: !trim,
             videoMaxDuration: VIDEO_MAX_SEC,
-            videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+            videoExportPreset: EXPORT_PRESET,
           });
           if (!result.canceled) acceptAsset(result.assets[0]);
         }
@@ -366,7 +376,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
         onPress: async () => {
           const result = await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['videos'],
-            videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720,
+            videoExportPreset: EXPORT_PRESET,
           });
           if (!result.canceled) acceptAsset(result.assets[0], true);
         }
@@ -379,7 +389,10 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
 
   // Vidéo : allégée (720p, sortie en mp4) puis envoyée. L'extension sert à reconnaître une vidéo à l'affichage (isVideo).
   const sendVideo = async (uri: string, userId: string) => {
-    const sendUri = await compressVideo(uri);
+    const sendUri = await compressVideo(uri, videoSide.current);
+    // Allègement raté sur une grosse vidéo : inutile de l'envoyer en entier pour que le serveur la refuse à la fin.
+    const weight = await fileSize(sendUri);
+    if (weight !== null && weight > UPLOAD_MAX_BYTES) return { path: null, error: { message: 'exceeded the maximum allowed size' } };
     const isMov = /\.mov$/i.test(sendUri);
     return uploadVideo(`${userId}/${Date.now()}.${isMov ? 'mov' : 'mp4'}`, sendUri, isMov ? 'video/quicktime' : 'video/mp4');
   };

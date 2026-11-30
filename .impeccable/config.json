@@ -50,6 +50,12 @@
         "value": "rgba(0,0,0,0.5)",
         "createdAt": "2026-11-29T15:59:57.808Z",
         "reason": "Voile des feuilles déjà utilisé dans l'app (FeedCard.tsx:627), absent de DESIGN.md mais établi"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,0.55)",
+        "createdAt": "2026-11-30T16:38:51.966Z",
+        "reason": "Claude (audit 30/11/2026) : voile noir deja utilise 5 fois dans l'app sur les medias (pastille du son de FeedVideo, avant ce changement) ; repris tel quel pour la pastille de lecture, pas une nouvelle couleur"
       }
     ]
   }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Image as RNImage, ImageStyle, StyleProp, ImageResizeMode } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
-import { originalFor } from '../lib/storage';
+import { originalFor, avatarStamp } from '../lib/storage';
 
 // Image avec un vrai cache disque (expo-image), comme sur les réseaux sociaux : la photo est rangée sous le
 // chemin du FICHIER (l'adresse sans son jeton), pas sous l'adresse signée. Quand le jeton change (tous les
@@ -21,10 +21,15 @@ function expoImage(): any | null {
  * jeton. Sans la lire, la vignette de 200 px de l'Activité et la photo du fil avaient la même clé : la première
  * téléchargée servait pour les deux, et le fil affichait la vignette étirée.
  */
+// Une photo de profil garde le même chemin quand on la change : sa clé porte en plus le jour (et l'heure du changement
+// sur le téléphone de son auteur), sinon l'ancienne photo restait affichée partout (audit du 30/11/2026, avatarStamp).
+const isAvatar = (base: string) => /\/updates\/avatars\/[^/]+$/.test(base);
+
 export const stableKey = (uri: string) => {
   const [base, query = ''] = uri.split('?');
   const size = transformOf(query);
-  return size ? `${base}#${size}` : base;
+  const key = size ? `${base}#${size}` : base;
+  return isAvatar(base) ? `${key}#${avatarStamp(base)}` : key;
 };
 
 function transformOf(query: string): string | null {

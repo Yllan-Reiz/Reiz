@@ -174,6 +174,8 @@ export function CommentsModal({ visible, updateId, postOwnerId, currentUserId, f
       list.forEach(c => { if (c.users?.avatar_url) c.users.avatar_url = signed[c.users.avatar_url] ?? null; });
       setComments(list);
       onCountChange?.(list.length);
+      // Les commentaires sont là : on arrête la roue sans attendre les « j'aime » (un aller-retour de moins à l'écran).
+      setLoading(false);
 
       const ids = list.map(c => c.id);
       const map: Likes = {};

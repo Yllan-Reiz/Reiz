@@ -12,6 +12,11 @@ import { cacheClearAll } from './src/lib/cache';
 import { resetSignedCache } from './src/lib/storage';
 import { resetUserCards } from './src/lib/posts';
 import { resetCloseCircle } from './src/lib/closeCircle';
+import { resetFlames } from './src/lib/flames';
+import { resetCircleRhythm } from './src/lib/rhythm';
+import { resetInviteLink } from './src/lib/invites';
+import { setMe } from './src/lib/me';
+import { authBusy } from './src/lib/authBusy';
 import { stopAllPresence, pauseAutoPresence } from './src/lib/presence'; // importe aussi la tâche de détection d'arrivée
 import { captureInviteFromUrl, consumePendingInvite } from './src/lib/invites';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
@@ -89,7 +94,7 @@ function AppInner() {
   const startedAt = useRef(Date.now());
   useEffect(() => {
     if (!isUpdatePending || checkingAuth) return;
-    if (screen === 'splash' || (screen === 'onboarding' && Date.now() - startedAt.current < 20 * 1000)) {
+    if ((screen === 'splash' && !authBusy()) || (screen === 'onboarding' && Date.now() - startedAt.current < 20 * 1000)) {
       Updates.reloadAsync().catch(() => {});
     }
   }, [isUpdatePending, screen, checkingAuth]);
@@ -197,15 +202,25 @@ function AppInner() {
         registeredUserId.current = null;
         stopAllPresence(); // plus de détection d'arrivée pour un compte déconnecté
         cacheClearAll(); resetSignedCache(); resetUserCards(); resetCloseCircle(); // rien de ce compte ne reste affiché pour le suivant
+        // Audit du 30/11/2026 : ces quatre mémoires-là restaient. Le compte suivant, sans photo de profil, voyait la
+        // photo du précédent s'envoler sur ses propres réactions.
+        setMe({ avatar: null, name: null }); resetFlames(); resetCircleRhythm(); resetInviteLink();
         setScreen('splash');
       }
-      // TOKEN_REFRESHED, USER_UPDATED : rien à faire.
+      // Lancement sans réseau avec un jeton expiré : la session arrive d'abord vide, puis le jeton est renouvelé au
+      // retour du réseau, sans autre signal que celui-ci. Sans cette ligne, l'entrée dans le compte (jeton de
+      // notifications, langue, invitation en attente) n'avait jamais lieu de toute la session (audit du 30/11/2026).
+      if (event === 'TOKEN_REFRESHED' && session && !enteredUser.id) { enter(session.user); return; }
+      // USER_UPDATED : rien à faire.
     });
 
     notifListener.current = Notifications.addNotificationReceivedListener(() => {});
     // Deep link : taper une notification ouvre le bon onglet (envoyé dans data.type par les edge functions)
-    responseListener.current = Notifications.addNotificationResponseReceivedListener((response) => {
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(async (response) => {
       const type = (response.notification.request.content.data as any)?.type;
+      // Aucun compte sur ce téléphone (déconnecté, notification encore affichée) : on ne quitte pas l'écran d'accueil.
+      // Avant le 30/11/2026, toucher la notification ouvrait un fil vide, sans bouton pour se connecter.
+      if (!(await storedUserId())) return;
       // Moment Reiz : directement l'écran de publication (il affiche le compte à rebours).
       if (type === 'moment') {
         track('post_open', { from: 'moment' });
@@ -215,7 +230,9 @@ function AppInner() {
         return;
       }
       if (type) {
-        setScreen('main');
+        // En train d'écrire une séance : on y reste, la notification s'ouvrira au retour dans le fil. Avant, toucher une
+        // bannière « X a réagi » fermait la publication : photo et légende perdues.
+        setScreen(s => (s === 'post' ? s : 'main'));
         setNavIntent(String(type));
       }
     });

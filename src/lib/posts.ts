@@ -1,12 +1,13 @@
 import { supabase } from './supabase';
-import { signMany, signAvatars } from './storage';
+import { signMany, signAvatars, removeUploads } from './storage';
 import { Update, FeedMeta, Reactor } from './types';
 import { t } from '../i18n';
 
 // Même sélection que le fil, pour réafficher un post à l'identique partout
 // (fil d'activité, grille du profil, posts épinglés).
 // objective_id et completed_at (1.2) : le post de la victoire porte un badge et ouvre le parcours.
-export const POST_SELECT = 'id, caption, progress_value, created_at, photo_url, user_id, pinned_at, with_user_ids, objective_id, moment, moment_late_min, objectives(visibility, unit, target_value, emoji, title, completed_at, per_week, deadline, starts_at), users(full_name, username, avatar_url)';
+// blurhash (phase 39) : l'empreinte floue affichée pendant que la photo ou la vidéo arrive (FEATURES.feedPlaceholders).
+export const POST_SELECT = 'id, caption, progress_value, created_at, photo_url, blurhash, user_id, pinned_at, with_user_ids, objective_id, moment, moment_late_min, objectives(visibility, unit, target_value, emoji, title, completed_at, per_week, deadline, starts_at), users(full_name, username, avatar_url)';
 
 // Nom + petite photo des personnes citées dans les posts (duos, réactions). Gardés 5 minutes en
 // mémoire : le fil les redemandait à chaque chargement, pour des visages qui ne changent presque jamais.
@@ -105,6 +106,19 @@ export async function loadProfilePosts(userId: string, limit = 90): Promise<Upda
   posts.forEach(p => { if (p.photo_url) p.photo_url = signed[p.photo_url] ?? undefined; });
   await attachDuoNames(posts);
   return posts;
+}
+
+/**
+ * Supprime un objectif. La base efface ses publications en cascade (leurs réactions et commentaires aussi) ; leurs
+ * photos et vidéos, elles, restaient dans le stockage pour toujours (audit du 30/11/2026) : on les efface après.
+ * Renvoie l'erreur du serveur, ou null.
+ */
+export async function deleteObjective(id: string): Promise<{ message?: string } | null> {
+  const { data: media } = await supabase.from('updates').select('photo_url').eq('objective_id', id).not('photo_url', 'is', null);
+  const { error } = await supabase.from('objectives').delete().eq('id', id);
+  if (error) return error;
+  removeUploads(((media || []) as { photo_url: string | null }[]).map(m => m.photo_url));
+  return null;
 }
 
 // Au-delà de 3, un profil devient une vitrine figée : on garde l'épinglé rare.

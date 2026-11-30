@@ -26,20 +26,22 @@ export function GifPicker({ visible, onClose, onPick }: { visible: boolean; onCl
     if (!visible) return;
     if (timer.current) clearTimeout(timer.current);
     const term = q.trim();
-    if (!term && trendingCache) { setItems(trendingCache); setFailed(false); return; }
+    if (!term && trendingCache) { setItems(trendingCache); setFailed(false); setLoading(false); return; }
+    // `stale` : une recherche plus récente est partie entre-temps. Sans lui, la réponse lente de « run » pouvait
+    // recouvrir celle de « running » (audit du 30/11/2026).
+    let stale = false;
     timer.current = setTimeout(async () => {
       setLoading(true);
       try {
         const res = term ? await searchGifs(term) : await trendingGifs();
         if (!term) trendingCache = res;
-        setItems(res);
-        setFailed(false);
+        if (!stale) { setItems(res); setFailed(false); }
       } catch {
-        setFailed(true);
+        if (!stale) setFailed(true);
       }
-      setLoading(false);
+      if (!stale) setLoading(false);
     }, term ? 450 : 0);
-    return () => { if (timer.current) clearTimeout(timer.current); };
+    return () => { stale = true; if (timer.current) clearTimeout(timer.current); };
   }, [q, visible]);
 
   useEffect(() => { if (!visible) setQ(''); }, [visible]);

@@ -50,29 +50,39 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: {
   const [duelBusy, setDuelBusy] = useState(false);
   const [activityByObj, setActivityByObj] = useState<Record<string, Set<string>>>({});
 
+  // Déjà affiché une fois : un rechargement (après « Ajouter » ou « Accepter ») ne remet plus la roue plein écran.
+  const loadedOnce = useRef(false);
   useEffect(() => {
     const load = async () => {
-      setLoading(true);
+      if (!loadedOnce.current) setLoading(true);
       const user = await currentUser();
+      if (user) setCurrentUserId(user.id);
+      // Audit du 30/11/2026 : tout part ensemble. Avant, cinq étapes se suivaient (l'amitié, puis le profil et les
+      // séances, puis le nombre d'amis, puis la série, puis les jours postés) : cinq allers-retours avec la roue à l'écran.
+      const sinceISO = new Date(Date.now() - HEATMAP_MAX_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      const [relRes, profileRes, objRes, updatesRes, fcRes, streakVal, actRes] = await Promise.all([
+        user
+          ? supabase.from('friendships').select('id, status, requester_id')
+              .or(`and(requester_id.eq.${user.id},receiver_id.eq.${userId}),and(requester_id.eq.${userId},receiver_id.eq.${user.id})`)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+        supabase.from('users').select('full_name, username, created_at, avatar_url, bio, sport').eq('id', userId).single(),
+        selectObjectives('id, emoji, title, current_value, target_value, unit, visibility, duration_days, is_completed', cols => supabase.from('objectives').select(cols).eq('user_id', userId).neq('visibility', 'private').order('created_at', { ascending: false })),
+        // La base ne renvoie que les posts que tu as le droit de voir (RLS).
+        loadProfilePosts(userId).catch(() => [] as Update[]),
+        // friend_count (fonction serveur) donne le vrai total.
+        supabase.rpc('friend_count', { p_user: userId }),
+        calculateStreak(userId).catch(() => 0),
+        // Jours postés par objectif (les 7 pastilles de chaque carte). Même règle d'accès que le reste.
+        supabase.from('updates').select('objective_id, created_at').eq('user_id', userId).gte('created_at', sinceISO),
+      ]);
+      const rel = relRes.data as { id: string; status: string; requester_id: string } | null;
       let isFriend = false;
       if (user) {
-        setCurrentUserId(user.id);
-        const { data: rel } = await supabase
-          .from('friendships')
-          .select('id, status, requester_id')
-          .or(`and(requester_id.eq.${user.id},receiver_id.eq.${userId}),and(requester_id.eq.${userId},receiver_id.eq.${user.id})`)
-          .maybeSingle();
         if (!rel) setRelation({ kind: 'none' });
         else if (rel.status === 'accepted') { isFriend = true; setRelation({ kind: 'friends', id: rel.id }); }
         else setRelation({ kind: rel.requester_id === user.id ? 'sent' : 'received', id: rel.id });
       }
-      const [profileRes, objRes, updatesRes, friendsRes] = await Promise.all([
-        supabase.from('users').select('full_name, username, created_at, avatar_url, bio, sport').eq('id', userId).single(),
-        selectObjectives('id, emoji, title, current_value, target_value, unit, visibility, duration_days, is_completed', cols => supabase.from('objectives').select(cols).eq('user_id', userId).neq('visibility', 'private').order('created_at', { ascending: false })),
-        // La base ne renvoie que les posts que tu as le droit de voir (RLS).
-        loadProfilePosts(userId),
-        supabase.from('friendships').select('id').or(`requester_id.eq.${userId},receiver_id.eq.${userId}`).eq('status', 'accepted'),
-      ]);
       if (profileRes.data) {
         setProfile(profileRes.data);
         // Photo d'origine (déjà allégée à l'envoi, gardée sur le téléphone) : les versions réduites par Supabase
@@ -83,26 +93,23 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: {
       }
       if (objRes.data) setObjectives((objRes.data as Objective[]).map(inUnit));
       setRecentUpdates(updatesRes.filter(u => u.objectives?.visibility !== 'private'));
-      // friend_count (fonction serveur) donne le vrai total ; sans elle, la base
-      // ne laisse compter que ta propre amitié avec cette personne.
-      const { data: fc, error: fcErr } = await supabase.rpc('friend_count', { p_user: userId });
-      if (!fcErr && typeof fc === 'number') setFriendCount(fc);
-      else if (friendsRes.data) setFriendCount(friendsRes.data.length);
+      if (!fcRes.error && typeof fcRes.data === 'number') setFriendCount(fcRes.data);
+      else {
+        // Sans la fonction serveur, la base ne laisse compter que ta propre amitié avec cette personne.
+        const { data: fr } = await supabase.from('friendships').select('id').or(`requester_id.eq.${userId},receiver_id.eq.${userId}`).eq('status', 'accepted');
+        if (fr) setFriendCount(fr.length);
+      }
       // Binôme d'entraînement : duos validés avec cet ami (réservé aux amis).
       if (isFriend && user) loadDuoStats(user.id, userId).then(setDuo).catch(() => setDuo(null)); else setDuo(null);
       if (isFriend && FEATURES.duels) refreshDuel(); else { setDuel(null); setDuelReady(false); }
-      const streakVal = await calculateStreak(userId);
       setStreak(streakVal);
-      // Jours postés par objectif (les 7 pastilles de chaque carte). Même règle d'accès
-      // que le reste : la base ne renvoie que ce que tu as le droit de voir.
-      const sinceISO = new Date(Date.now() - HEATMAP_MAX_DAYS * 24 * 60 * 60 * 1000).toISOString();
-      const { data: act } = await supabase.from('updates').select('objective_id, created_at').eq('user_id', userId).gte('created_at', sinceISO);
       const map: Record<string, Set<string>> = {};
-      ((act || []) as { objective_id: string; created_at: string }[]).forEach(u => {
+      ((actRes.data || []) as { objective_id: string; created_at: string }[]).forEach(u => {
         if (!u.objective_id) return;
         (map[u.objective_id] ||= new Set<string>()).add(new Date(u.created_at).toDateString());
       });
       setActivityByObj(map);
+      loadedOnce.current = true;
       setLoading(false);
     };
     load();

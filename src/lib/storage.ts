@@ -3,6 +3,33 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { supabase, SUPABASE_ANON_KEY, SUPABASE_URL } from './supabase';
 import { t } from '../i18n';
+import { FEATURES } from './features';
+
+/**
+ * Qualité des médias à l'envoi (audit du 30/11/2026, FEATURES.hdMedia). Tout est ici, pour régler d'un seul endroit.
+ * Avant : photo 1440 px, photo de profil 720 px, JPEG 0,8, vidéo 720p à 1,5 Mb/s.
+ * Pourquoi plus grand : le cadre du fil fait environ 1180 x 1770 pixels sur un iPhone récent (1320 x 1980 sur un
+ * Pro Max). Une photo verticale de 1080 x 1440 y était agrandie de 23 %, une photo horizontale de 64 %, une vidéo
+ * 720p de 64 % : c'est ce qui donnait des publications molles.
+ * Coût mesuré sur le serveur le 30/11 : une photo pèse 320 Ko en moyenne (environ 650 Ko après), une vidéo de 15 s
+ * 3 Mo (environ 7 Mo après). Au rythme de novembre (58 vidéos, 85 photos) : environ 0,5 Go par mois au lieu de 0,23,
+ * pour 100 Go compris dans l'offre.
+ */
+export const MEDIA = FEATURES.hdMedia
+  ? { photoSide: 2048, avatarSide: 1080, jpeg: 0.82, pickQuality: 0.9, videoSide: 1920, videoBitrate: 3_500_000, videoBitrateSmall: 2_200_000 }
+  : { photoSide: 1440, avatarSide: 720, jpeg: 0.8, pickQuality: 0.7, videoSide: 1280, videoBitrate: 1_500_000, videoBitrateSmall: 1_500_000 };
+/** Au-delà, le serveur refuse le fichier (limite de Supabase). */
+export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Poids d'un fichier du téléphone, ou null si on ne peut pas le lire. */
+export async function fileSize(uri: string): Promise<number | null> {
+  try {
+    const info = await FileSystem.getInfoAsync(uri);
+    return info.exists && typeof info.size === 'number' ? info.size : null;
+  } catch {
+    return null;
+  }
+}
 
 // Le bucket "updates" est privé : les fichiers ne sont accessibles que via une
 // URL signée, valable un temps limité. On stocke donc en base le CHEMIN du
@@ -144,21 +171,21 @@ async function uploadAndroid(
  * sélecteur d'images ne s'appliquait pas : les vidéos arrivaient à 22-37 Mo).
  * Si la compression échoue, on envoie l'original plutôt que de bloquer la publication.
  */
-export async function compressVideo(uri: string): Promise<string> {
+export async function compressVideo(uri: string, longSide?: number | null): Promise<string> {
   // Déjà légère (4 Mo au plus, le poids visé après compression) : la recompresser ferait attendre pour rien.
-  try {
-    const info = await FileSystem.getInfoAsync(uri);
-    if (info.exists && typeof info.size === 'number' && info.size > 0 && info.size <= 4 * 1024 * 1024) return uri;
-  } catch {}
+  const size = await fileSize(uri);
+  if (size !== null && size > 0 && size <= 4 * 1024 * 1024) return uri;
   try {
     // Chargé à la demande : le module natif n'existe pas dans Expo Go (tests au simulateur),
     // et un import en tête de fichier ferait planter toute l'app là-bas.
     const { Video: VideoCompressor } = require('react-native-compressor');
-    // 720p à 1,5 Mb/s : environ 3 Mo pour 15 secondes, bien net sur un écran de téléphone (avant : 2,5 Mb/s, 4 à 6 Mo).
+    // Réglages dans MEDIA (en haut du fichier). Le module ne grossit jamais une vidéo : une source en 720p reste en
+    // 720p, et reçoit alors le débit des petites vidéos (lui donner celui du 1080p ne ferait que du poids en plus).
+    const small = !!longSide && longSide <= 1280;
     return await VideoCompressor.compress(uri, {
       compressionMethod: 'manual',
-      maxSize: 1280,
-      bitrate: 1_500_000,
+      maxSize: MEDIA.videoSide,
+      bitrate: small ? MEDIA.videoBitrateSmall : MEDIA.videoBitrate,
     });
   } catch {
     return uri;
@@ -167,21 +194,46 @@ export async function compressVideo(uri: string): Promise<string> {
 
 /** Efface un fichier envoyé puis abandonné (vidéo préparée en avance, puis changée ou jamais publiée). */
 export async function removeUpload(path?: string | null): Promise<void> {
-  // Un chemin « file: » est un fichier du téléphone (mode testeur) : rien n'est sur le serveur.
-  if (!path || path.startsWith('file:')) return;
-  try { await supabase.storage.from(BUCKET).remove([path]); } catch {}
+  return removeUploads([path]);
 }
 
 /**
- * Photo allégée AVANT l'envoi, sur le téléphone : 1440 px au plus (720 px pour une photo de profil), JPEG qualité 0,8
- * (0,72 jusqu'au 30/10/2026 : 10 % de poids en plus, nettement moins de traces de compression, mesuré sur 3 photos).
- * Ce qui est stocké est déjà léger (200 à 500 Ko au lieu de 1 à 2 Mo) : moins d'espace, et des photos légères même
+ * Le chemin de stockage d'un média, quelle que soit la forme sous laquelle on l'a : chemin brut (ce que la base
+ * contient), ancienne adresse publique, ou adresse signée (ce que le fil et les profils gardent en mémoire, y compris
+ * celle d'une photo réduite). Null pour un fichier du téléphone ou une adresse qui n'est pas de Reiz.
+ */
+export function storedPathOf(value?: string | null): string | null {
+  if (!value || value.startsWith('file:')) return null;
+  if (!value.startsWith('http')) return value;
+  const m = value.match(new RegExp(`/(?:object/(?:sign|public)|render/image/sign)/${BUCKET}/([^?]+)`));
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+}
+
+/**
+ * Efface du serveur les fichiers d'un post ou d'un objectif supprimé (audit du 30/11/2026). Avant, supprimer un post
+ * laissait sa photo ou sa vidéo dans le stockage pour toujours : 36 fichiers et 92 Mo traînaient ainsi le 30/11.
+ * Les règles du stockage ne laissent effacer que ses propres fichiers. Un échec ne bloque rien.
+ */
+export async function removeUploads(values: (string | null | undefined)[]): Promise<void> {
+  const paths = [...new Set(values.map(storedPathOf).filter((p): p is string => !!p && !p.startsWith('avatars/')))];
+  if (paths.length === 0) return;
+  try {
+    await supabase.storage.from(BUCKET).remove(paths);
+    paths.forEach(p => [...memory.keys()].forEach(k => { if (k === p || k.endsWith(`|${p}`)) memory.delete(k); }));
+  } catch {}
+}
+
+/**
+ * Photo allégée AVANT l'envoi, sur le téléphone. Tailles et qualité : MEDIA, en haut du fichier (2048 px et JPEG 0,82
+ * depuis le 30/11/2026 ; 1440 px et 0,8 avant ; 0,72 jusqu'au 30/10/2026).
+ * Ce qui est stocké reste léger (environ 650 Ko au lieu de 2 à 5 Mo pour la photo d'origine) : des photos légères même
  * quand Supabase ne fournit pas de version réduite (quota dépassé). Sans le module : la photo telle quelle.
  */
-export async function compressImage(uri: string, maxSide: number): Promise<string> {
+export async function compressImage(uri: string, maxSide: number, quality: number = MEDIA.jpeg): Promise<string> {
   try {
     const { Image: ImageCompressor } = require('react-native-compressor');
-    return await ImageCompressor.compress(uri, { compressionMethod: 'manual', maxWidth: maxSide, maxHeight: maxSide, quality: 0.8, output: 'jpg' });
+    return await ImageCompressor.compress(uri, { compressionMethod: 'manual', maxWidth: maxSide, maxHeight: maxSide, quality, output: 'jpg' });
   } catch {
     return uri;
   }
@@ -193,8 +245,12 @@ export async function uploadImage(
   uri: string,
   upsert = false
 ): Promise<{ path: string | null; error: { message?: string } | null }> {
-  const light = await compressImage(uri, path.startsWith('avatars/') ? 720 : 1440);
-  return uploadFile(path, light, 'image/jpeg', upsert);
+  const avatar = path.startsWith('avatars/');
+  const light = await compressImage(uri, avatar ? MEDIA.avatarSide : MEDIA.photoSide);
+  const sent = await uploadFile(path, light, 'image/jpeg', upsert);
+  // Photo de profil remplacée : ce téléphone ne doit plus ressortir l'ancienne de sa mémoire (voir avatarStamp).
+  if (avatar && sent.path) markAvatarChanged(path);
+  return sent;
 }
 
 /** Envoie un fichier quelconque (photo ou vidéo) et renvoie son chemin de stockage. */
@@ -271,13 +327,41 @@ function disableTransforms() {
   AsyncStorage.setItem(TRANSFORM_OFF_KEY, String(Date.now())).catch(() => {});
 }
 
+// ---------- Photo de profil : savoir quand elle a changé ----------
+// Bug trouvé à l'audit du 30/11/2026 : une photo de profil garde toujours le même chemin (avatars/<id>.jpg) et
+// CachedImage range chaque image sous son chemin. Quand quelqu'un changeait de photo, tous les téléphones qui avaient
+// déjà l'ancienne continuaient de l'afficher (jusqu'à une semaine sur iPhone, sans limite sur Android), y compris le
+// sien dans le fil. Deux remèdes, sans rien changer au serveur :
+//  - la clé de cache d'une photo de profil porte le jour : elle est revérifiée une fois par jour (une photo de profil
+//    pèse 100 à 300 Ko), donc un changement se voit partout en 24 h au plus ;
+//  - sur le téléphone de celui qui vient de la changer, la clé porte en plus l'heure du changement : il voit sa
+//    nouvelle photo tout de suite, partout.
+const AVATAR_BUST_KEY = 'reiz.signed.avatarBust';
+const AVATAR_BUST_MS = 2 * 24 * 3600 * 1000;
+let avatarBust: { name: string; at: number } | null = null;
+
+function markAvatarChanged(path: string) {
+  avatarBust = { name: path, at: Date.now() };
+  AsyncStorage.setItem(AVATAR_BUST_KEY, JSON.stringify(avatarBust)).catch(() => {});
+}
+
+/** Le suffixe de la clé de cache d'une photo de profil. `base` : son adresse sans le jeton. */
+export function avatarStamp(base: string): string {
+  const day = Math.floor(Date.now() / 86_400_000);
+  const mine = !!avatarBust && Date.now() - avatarBust.at < AVATAR_BUST_MS && base.endsWith(avatarBust.name);
+  return mine ? `d${day}.${avatarBust!.at}` : `d${day}`;
+}
+
 /** Relit les adresses déjà signées au premier usage (elles survivent entre deux lancements). */
 function hydrate(): Promise<void> {
   if (!hydrated) {
     hydrated = (async () => {
       try {
-        const [raw, off] = await Promise.all([AsyncStorage.getItem(SIGNED_KEY), AsyncStorage.getItem(TRANSFORM_OFF_KEY)]);
+        const [raw, off, bust] = await Promise.all([AsyncStorage.getItem(SIGNED_KEY), AsyncStorage.getItem(TRANSFORM_OFF_KEY), AsyncStorage.getItem(AVATAR_BUST_KEY)]);
         if (off && Date.now() - Number(off) < TRANSFORM_OFF_MS) transformOk = false;
+        if (bust && !avatarBust) {
+          try { const b = JSON.parse(bust); if (b && typeof b.name === 'string' && typeof b.at === 'number') avatarBust = b; } catch {}
+        }
         if (!raw) return;
         const now = Date.now();
         Object.entries(JSON.parse(raw) as Record<string, Signed>).forEach(([k, e]) => { if (now - e.at < REUSE_MS) memory.set(k, e); });
@@ -301,6 +385,10 @@ export function resetSignedCache() {
   memory.clear();
   hydrated = null;
 }
+
+// Lu dès le lancement, sans attendre la première photo : le fil gardé en mémoire s'affiche avant toute signature, et
+// la clé de cache de ma propre photo de profil (avatarStamp) doit déjà être la bonne à ce moment-là.
+hydrate();
 
 export type SignOpts = {
   /**

@@ -165,7 +165,9 @@ export function ObjectivesTab({ objectives, activity, streak, refreshing, onRefr
 }) {
   const ongoing = objectives.filter(o => !isCompleted(o));
   const achieved = objectives.filter(isCompleted);
-  const avg = objectives.length ? Math.round(objectives.reduce((acc, o) => acc + pctOf(o), 0) / objectives.length) : 0;
+  // Sur les objectifs en cours seulement (audit du 30/11/2026) : avec 2 en cours et 3 atteints, la bulle disait
+  // « 5 actifs » sous le titre « 2 en cours », et la moyenne comptait les atteints à 100 %.
+  const avg = ongoing.length ? Math.round(ongoing.reduce((acc, o) => acc + pctOf(o), 0) / ongoing.length) : 0;
   const none = new Set<string>();
   // Dès 3 objectifs : des lignes, une seule grande carte ouverte à la fois (aucune au départ).
   const compact = FEATURES.compactObjectives && objectives.length >= 3;
@@ -189,7 +191,7 @@ export function ObjectivesTab({ objectives, activity, streak, refreshing, onRefr
       </View>
 
       <StatBubble tinted items={[
-        { value: String(objectives.length), label: t('main.statActive') },
+        { value: String(ongoing.length), label: t('main.statActive') },
         { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
         { value: `${avg}%`, label: t('main.statAvg') },
       ]} />

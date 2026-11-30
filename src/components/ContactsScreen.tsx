@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, FlatList, Image, Modal, ActivityIndicator, Linking, Share, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -89,6 +89,9 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
 
   // Les contacts retrouvés sur Reiz ne sont plus proposés à l'invitation.
   const matchedHashes = new Set((matched || []).map(m => m.email_hash));
+  // Les empreintes des e-mails, calculées une fois par carnet. Avant le 30/11/2026, chaque e-mail était rehaché en
+  // JavaScript à chaque rendu, donc à chaque lettre tapée dans la recherche (plusieurs centaines de calculs par frappe).
+  const emailHashes = useMemo(() => new Map(contacts.map(c => [c.id, c.emails.map(e => sha256Hex(e))])), [contacts]);
   const q = query.trim().toLowerCase();
   const rows: Row[] = [];
   const onReiz = (matched || []).filter(u => rels[u.id] !== 'friend');
@@ -97,7 +100,7 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
     onReiz.forEach(u => rows.push({ kind: 'user', key: `u-${u.id}`, user: u, contactName: u.full_name }));
   }
   const toInvite = contacts.filter(c => !q || c.name.toLowerCase().includes(q));
-  const invitable = toInvite.filter(c => !c.emails.some(e => matchedHashes.has(sha256Hex(e))));
+  const invitable = toInvite.filter(c => !(emailHashes.get(c.id) || []).some(h => matchedHashes.has(h)));
   if (invitable.length > 0) {
     rows.push({ kind: 'head', key: 'h-inv', title: t('contacts.invite', { n: invitable.length }) });
     invitable.forEach(c => rows.push({ kind: 'contact', key: `c-${c.id}`, contact: c }));

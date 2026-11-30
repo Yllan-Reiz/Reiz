@@ -71,7 +71,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
 
   useEffect(() => {
     if (!visible) return;
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
+    // currentUser() lit la session du téléphone ; getUser() faisait un aller-retour au serveur avant chaque lecture.
+    currentUser().then(async user => {
       if (user) {
         const { data, error } = await supabase.from('users').select('notif_encouragement').eq('id', user.id).single();
         setEncourage(!error && data ? (data as any).notif_encouragement !== false : null);
@@ -85,7 +86,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   const [discoverable, setDiscoverable] = useState<boolean | null>(null);
   useEffect(() => {
     if (!visible || !showDiscoverable) return;
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
+    // currentUser() lit la session du téléphone ; getUser() faisait un aller-retour au serveur avant chaque lecture.
+    currentUser().then(async user => {
       if (user) {
         const { data, error } = await supabase.from('users').select('discoverable').eq('id', user.id).single();
         setDiscoverable(!error && data ? (data as any).discoverable !== false : null);
@@ -319,8 +321,9 @@ function BlockedList() {
 
   useEffect(() => {
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const user = await currentUser();
+      // Sans compte lisible, la roue tournait sans fin (audit du 30/11/2026).
+      if (!user) { setList([]); return; }
       const { data: bl } = await supabase.from('blocks').select('blocked_id').eq('blocker_id', user.id);
       const ids = (bl || []).map((b: any) => b.blocked_id);
       if (ids.length === 0) { setList([]); return; }

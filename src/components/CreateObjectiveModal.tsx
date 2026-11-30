@@ -80,7 +80,10 @@ export function CreateObjectiveModal({ visible, onClose, onCreated }: { visible:
   const pick = (fn: () => void) => { Haptics.selectionAsync().catch(() => {}); fn(); };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    // Fermée au geste (feuille tirée vers le bas, retour Android) : même remise à zéro que la croix. Sans elle, la feuille
+    // rouvrait sur la 2e étape avec un champ vide et caché, et « Créer cet objectif » répondait « Écris ton objectif »
+    // (audit du 30/11/2026).
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { reset(); onClose(); }}>
       {/* Même correctif que les commentaires : dans une feuille (pageSheet),
           KeyboardAvoidingView calcule mal et le clavier cachait le bas de l'écran.
           Sur iOS, la ScrollView gère le clavier elle-même. */}

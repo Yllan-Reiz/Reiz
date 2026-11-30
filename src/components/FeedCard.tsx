@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, memo, ReactNode } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, Animated, Easing, Pressable, Modal, FlatList, Platform } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, Animated, Easing, Pressable, Modal, FlatList, Platform, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '../lib/supabase';
@@ -15,7 +15,8 @@ import { CommentsModal } from './CommentsModal';
 import { FadeInImage } from './FadeInImage';
 import { BlurView } from 'expo-blur';
 import { FeedVideo } from './FeedVideo';
-import { isVideo } from '../lib/storage';
+import { isVideo, removeUploads } from '../lib/storage';
+import { BlurhashImage } from './BlurhashImage';
 import { isRhythm, weekLabel } from '../lib/goal';
 import { track } from '../lib/track';
 import { togglePin } from '../lib/posts';
@@ -81,16 +82,20 @@ function Gauge({ pct, label }: { pct: number; label: string }) {
 
 // Le visage et sa réaction flottent ensemble (montent et redescendent de 3 px), décalés d'un visage à l'autre pour
 // que la pile ne bouge pas d'un bloc. Avant le 12/11/2026, seul l'émoji bougeait.
-function Floaty({ children, index = 0, style }: { children: ReactNode; index?: number; style?: any }) {
+// `run` (audit du 30/11/2026) : la boucle ne tourne que pour une carte à l'écran. Avant, chaque visage de chaque carte
+// gardée en mémoire par le fil (jusqu'à sept écrans de haut) animait sans fin, même hors de vue.
+function Floaty({ children, index = 0, style, run = true }: { children: ReactNode; index?: number; style?: any; run?: boolean }) {
   const y = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    if (!run) { y.setValue(0); return; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(y, { toValue: -3, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       Animated.timing(y, { toValue: 0, duration: 1100, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
     ]));
     const t = setTimeout(() => loop.start(), index * 280);
     return () => { clearTimeout(t); loop.stop(); };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run]);
   return <Animated.View style={[style, { transform: [{ translateY: y }] }]}>{children}</Animated.View>;
 }
 
@@ -248,10 +253,11 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       {
         text: t('common.delete'), style: 'destructive',
         onPress: async () => {
-          await supabase.from('reactions').delete().eq('update_id', u.id);
-          await supabase.from('comments').delete().eq('update_id', u.id);
+          // Une seule requête : la base efface en cascade les réactions et les commentaires du post (avant le 30/11/2026,
+          // deux suppressions de plus partaient d'abord, pour rien). Puis le fichier quitte le stockage : il y restait.
           const { error } = await supabase.from('updates').delete().eq('id', u.id);
           if (error) { Alert.alert(t('common.error'), frError(error)); return; }
+          removeUploads([u.photo_url]);
           onDeleted?.();
         },
       },
@@ -430,7 +436,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
   const stack = faces.length === 0 ? null : (
     <TouchableOpacity style={s.brStack} onPress={() => setShowReactors(true)} activeOpacity={0.8} accessibilityLabel={t('feed.seeReactions')}>
       {faces.slice(0, STACK_MAX).map((r, i) => (
-        <Floaty key={r.user_id} index={i} style={[s.brStackItem, i > 0 && { marginLeft: -12 }, { zIndex: STACK_MAX - i }]}>
+        <Floaty key={r.user_id} index={i} run={isActive} style={[s.brStackItem, i > 0 && { marginLeft: -12 }, { zIndex: STACK_MAX - i }]}>
           {r.avatar_url
             ? <CachedImage uri={r.avatar_url} style={s.brStackAv} />
             : <View style={[s.brStackAv, s.brStackAvEmpty]}><Text style={s.brStackInitial}>{r.name.charAt(0).toUpperCase()}</Text></View>}
@@ -494,19 +500,31 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
   // Android : pas de vrai flou par-dessus, on floute (ou on masque) le média lui-même.
   const hardLock = !!locked && Platform.OS === 'android';
   const LockVeil: any = hardLock ? View : BlurView;
+  // L'empreinte floue de la séance, visible tant que la photo ou la vidéo n'est pas arrivée (plus de cadre gris).
+  const placeholder = FEATURES.feedPlaceholders && !hardLock ? u.blurhash || null : null;
+
+  // Les commentaires et le partage en story ne sont montés qu'à leur première ouverture, puis gardés (leur fermeture
+  // reste animée). Avant le 30/11/2026, chaque carte du fil les portait en permanence : à chaque rendu d'une carte,
+  // leurs états, leurs écouteurs et leur arbre étaient recalculés pour rien.
+  const commentsMounted = useRef(false);
+  if (showComments) commentsMounted.current = true;
+  const storyMounted = useRef(false);
+  if (storyData) storyMounted.current = true;
 
   return (
     <View style={[s.feedCard, { overflow: 'visible' }]}>
-      <CommentsModal
-        visible={showComments}
-        updateId={u.id}
-        postOwnerId={u.user_id}
-        currentUserId={currentUserId}
-        focusInput={commentsFocus}
-        onClose={() => { setShowComments(false); setCommentsFocus(false); }}
-        onCountChange={setCommentCount}
-        onOpenProfile={onOpenProfile}
-      />
+      {commentsMounted.current && (
+        <CommentsModal
+          visible={showComments}
+          updateId={u.id}
+          postOwnerId={u.user_id}
+          currentUserId={currentUserId}
+          focusInput={commentsFocus}
+          onClose={() => { setShowComments(false); setCommentsFocus(false); }}
+          onCountChange={setCommentCount}
+          onOpenProfile={onOpenProfile}
+        />
+      )}
 
       {/* Emojis flottants */}
       {floatingEmojis.map(fe => (
@@ -549,12 +567,15 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
           {isVid
             ? hardLock
               ? <LockedVideoStill uri={u.photo_url} style={s.feedPhoto} />
-              : <FeedVideo uri={u.photo_url} active={isActive} preload={preloadVideo} style={s.feedPhoto} />
+              : <FeedVideo uri={u.photo_url} active={isActive} preload={preloadVideo} style={s.feedPhoto} poster={placeholder} />
             // Même cadre 2:3 pour toutes les photos, comme les vidéos : avec leurs proportions d'origine (30/10/2026), les
             // photos horizontales sortaient toutes petites entre deux grandes. Le fichier entier reste visible dans le parcours.
             : hardLock
               ? <HeavyBlur uri={u.photo_url} style={s.feedPhoto} />
-              : <FadeInImage uri={u.photo_url} style={s.feedPhoto} resizeMode="cover" />}
+              : <>
+                  {!!placeholder && <BlurhashImage hash={placeholder} style={StyleSheet.absoluteFill} />}
+                  <FadeInImage uri={u.photo_url} style={s.feedPhoto} resizeMode="cover" />
+                </>}
           {!locked && overlay}
           {locked && (
             <LockVeil {...(hardLock ? {} : { intensity: 92, tint: 'dark' })} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
@@ -647,7 +668,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
         </ScrollView>
       </Reveal>
 
-      <ShareStoryModal visible={!!storyData} data={storyData} onClose={() => setStoryData(null)} />
+      {storyMounted.current && <ShareStoryModal visible={!!storyData} data={storyData} onClose={() => setStoryData(null)} />}
       <Modal visible={editingQuick} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setEditingQuick(false)}>
         <View style={s.modalContainer}>
           <View style={s.modalHeader}>

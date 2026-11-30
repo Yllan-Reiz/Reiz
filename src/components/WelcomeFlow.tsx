@@ -11,7 +11,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, currentUser } from '../lib/supabase';
 import { frError } from '../lib/helpers';
-import { uploadImage, signOne, resetSignedCache } from '../lib/storage';
+import { uploadImage, signOne, resetSignedCache, MEDIA } from '../lib/storage';
 import { registerForPushNotifications } from '../lib/notifications';
 import { AUTO_SUPPORTED, isAutoEnabled, setAutoEnabled, addPlaceHere } from '../lib/presence';
 import { contactsAvailable, inviteText } from '../lib/contacts';
@@ -346,14 +346,14 @@ export function WelcomeModal({ visible, preview, only, onClose }: { visible: boo
         text: t('common.takePhoto'),
         onPress: async () => {
           if (!(await askCamera())) return;
-          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!r.canceled) done(r.assets[0].uri);
         },
       },
       {
         text: t('common.pickFromLibrary'),
         onPress: async () => {
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!r.canceled) done(r.assets[0].uri);
         },
       },

@@ -10,7 +10,7 @@ import * as Device from 'expo-device';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase, currentUser } from '../lib/supabase';
 import { frError } from '../lib/helpers';
-import { signOne, uploadImage, resetSignedCache } from '../lib/storage';
+import { signOne, uploadImage, resetSignedCache, MEDIA } from '../lib/storage';
 import { askCamera } from '../lib/mediaPerms';
 import { createGoal } from '../lib/createGoal';
 import { consumePendingInvite, shareInvite, myInviteLink, type InviteChannel } from '../lib/invites';
@@ -291,14 +291,14 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
         text: t('common.takePhoto'),
         onPress: async () => {
           if (!(await askCamera())) return;
-          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!r.canceled) done(r.assets[0].uri);
         },
       },
       {
         text: t('common.pickFromLibrary'),
         onPress: async () => {
-          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!r.canceled) done(r.assets[0].uri);
         },
       },

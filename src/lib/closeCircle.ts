@@ -27,7 +27,9 @@ async function readCloseCircle(force: boolean): Promise<CloseFriend[]> {
   const user = await currentUser();
   if (!user) return [];
   if (!force && memo && memo.uid === user.id && Date.now() - memo.at < 60_000) return memo.list;
-  const { data: cf } = await supabase.from('close_friends').select('friend_id').eq('owner_id', user.id);
+  const { data: cf, error } = await supabase.from('close_friends').select('friend_id').eq('owner_id', user.id);
+  // Lecture ratée : la dernière liste connue plutôt qu'un cercle vide gardé une minute (audit du 30/11/2026).
+  if (error) return memo && memo.uid === user.id ? memo.list : [];
   const ids = (cf || []).map((c: any) => c.friend_id as string);
   let list: CloseFriend[] = [];
   if (ids.length > 0) {

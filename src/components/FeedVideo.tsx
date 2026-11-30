@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { View, Pressable, Platform, StyleProp, ViewStyle } from 'react-native';
+import { View, Pressable, Platform, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { t } from '../i18n';
+import { BlurhashImage } from './BlurhashImage';
 
 // Vidéo courte d'une publication (25 s max), à la façon d'Instagram :
 // muette et en boucle, elle joue tant qu'un bout de la carte est à l'écran (`active`), et s'arrête une fois
@@ -12,12 +13,14 @@ import { t } from '../i18n';
 const PRELOAD_SEC = 4;
 const FULL_BUFFER_SEC = Platform.OS === 'ios' ? 0 : 20; // valeurs par défaut d'expo-video (0 = iOS décide)
 
-export function FeedVideo({ uri, active, preload = false, style }: {
+export function FeedVideo({ uri, active, preload = false, style, poster }: {
   uri: string;
   active: boolean;
   /** Carte voisine : le lecteur se tient prêt en pause et ne charge que le début de la vidéo. */
   preload?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Empreinte floue de la séance (30/11/2026) : affichée à la place du cadre sombre tant que la vidéo n'a pas démarré. */
+  poster?: string | null;
 }) {
   // Le lecteur n'existe que pour la carte visible. Avant, chaque vidéo du fil créait son lecteur dès
   // l'affichage de la carte et commençait à télécharger : plusieurs vidéos de 20 Mo se disputaient la
@@ -26,17 +29,21 @@ export function FeedVideo({ uri, active, preload = false, style }: {
   if (!active && !preload) {
     return (
       <View style={[style, { backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' }]}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+        {!!poster && <BlurhashImage hash={poster} style={StyleSheet.absoluteFill} />}
+        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: poster ? 'rgba(0,0,0,0.55)' : 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="play" size={24} color="rgba(255,255,255,0.85)" style={{ marginLeft: 3 }} />
         </View>
       </View>
     );
   }
-  return <FeedVideoPlayer uri={uri} playing={active} style={style} />;
+  return <FeedVideoPlayer uri={uri} playing={active} style={style} poster={poster} />;
 }
 
-function FeedVideoPlayer({ uri, playing, style }: { uri: string; playing: boolean; style?: StyleProp<ViewStyle> }) {
+function FeedVideoPlayer({ uri, playing, style, poster }: { uri: string; playing: boolean; style?: StyleProp<ViewStyle>; poster?: string | null }) {
   const [muted, setMuted] = useState(true);
+  // La première image de la vidéo est à l'écran : l'empreinte floue peut s'effacer (sans elle, un cadre noir le temps
+  // que la vidéo arrive).
+  const [shown, setShown] = useState(false);
   const player = useVideoPlayer(uri, p => {
     p.loop = true;
     p.muted = true;
@@ -51,6 +58,17 @@ function FeedVideoPlayer({ uri, playing, style }: { uri: string; playing: boolea
     player.play();
   }, [playing, player]);
 
+  // Filet de sécurité : si le lecteur d'un build ne signale pas sa première image (onFirstFrameRender), l'empreinte
+  // s'efface quand même dès que la vidéo est prête. Elle ne doit jamais rester par-dessus une vidéo qui joue.
+  useEffect(() => {
+    if (!poster || shown) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const reveal = () => { if (!timer) timer = setTimeout(() => setShown(true), 300); };
+    if (player.status === 'readyToPlay') reveal();
+    const sub = player.addListener('statusChange', ({ status }) => { if (status === 'readyToPlay') reveal(); });
+    return () => { sub.remove(); if (timer) clearTimeout(timer); };
+  }, [player, poster, shown]);
+
   return (
     <Pressable
       style={style}
@@ -63,7 +81,13 @@ function FeedVideoPlayer({ uri, playing, style }: { uri: string; playing: boolea
         contentFit="cover"
         nativeControls={false}
         allowsPictureInPicture={false}
+        onFirstFrameRender={() => setShown(true)}
       />
+      {!!poster && !shown && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <BlurhashImage hash={poster} style={StyleSheet.absoluteFill} />
+        </View>
+      )}
       <View
         pointerEvents="none"
         style={{

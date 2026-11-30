@@ -1,17 +1,74 @@
 import { ReactNode, useEffect, useState } from 'react';
-import { View, StyleProp, ViewStyle } from 'react-native';
+import { Image, View, StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { stillAvailable, videoStill } from '../lib/videoTools';
 
-// Image d'aperçu d'une vidéo : la première image, lecteur en pause et muet (aucun module en plus : on réutilise
-// expo-video déjà dans l'app). Avant, les vidéos de l'historique, de l'activité et des vignettes montraient
-// un carré gris avec un triangle « lecture ».
+// Image d'aperçu d'une vidéo (historique du profil, Activité, vignettes).
 //
-// Chaque aperçu ouvre un lecteur, donc un petit téléchargement : on plafonne à MAX_LIVE aperçus à l'écran en même
-// temps, les autres gardent leur carré de repli (`fallback`) jusqu'à ce qu'une place se libère.
+// Depuis l'audit du 30/11/2026 : une vraie image, tirée une fois du début de la vidéo (expo-video-thumbnails) puis
+// gardée en mémoire. Avant, chaque aperçu ouvrait un lecteur vidéo en pause, plafonné à 8 à la fois : les 8 premières
+// vidéos d'un profil gardaient 8 lecteurs vivants, et les suivantes restaient grises pour toujours (la place ne se
+// libérait jamais tant que l'écran était ouvert). Une image fixe ne coûte rien une fois affichée.
+// Sans le module (très vieux build) : l'ancien lecteur en pause, tel quel.
+
+const stills = new Map<string, string>();
+const pending = new Map<string, Promise<string | null>>();
+// Trois extractions à la fois : chacune télécharge le début d'une vidéo.
+const MAX_AT_ONCE = 3;
+let running = 0;
+const queue: (() => void)[] = [];
+
+function stillFor(key: string, uri: string): Promise<string | null> {
+  const known = pending.get(key);
+  if (known) return known;
+  const job = new Promise<string | null>(resolve => {
+    const run = () => {
+      running += 1;
+      videoStill(uri).then(s => s, () => null).then(s => {
+        running -= 1;
+        if (s) stills.set(key, s);
+        // Échec : on pourra réessayer au prochain affichage.
+        else pending.delete(key);
+        resolve(s);
+        queue.shift()?.();
+      });
+    };
+    if (running < MAX_AT_ONCE) run(); else queue.push(run);
+  });
+  pending.set(key, job);
+  return job;
+}
+
+export function VideoPoster({ uri, style, fallback }: { uri: string; style?: StyleProp<ViewStyle>; fallback?: ReactNode }) {
+  if (!stillAvailable()) return <LegacyPoster uri={uri} style={style} fallback={fallback} />;
+  return <StillPoster uri={uri} style={style} fallback={fallback} />;
+}
+
+function StillPoster({ uri, style, fallback }: { uri: string; style?: StyleProp<ViewStyle>; fallback?: ReactNode }) {
+  // L'adresse sans son jeton : la même vidéo garde son image quand son adresse signée change.
+  const key = uri.split('?')[0];
+  const [still, setStill] = useState<string | null>(stills.get(key) ?? null);
+  useEffect(() => {
+    const known = stills.get(key);
+    if (known) { setStill(known); return; }
+    let alive = true;
+    setStill(null);
+    stillFor(key, uri).then(s => { if (alive && s) setStill(s); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return (
+    <View style={style} pointerEvents="none">
+      {still ? <Image source={{ uri: still }} style={StyleSheet.absoluteFill} resizeMode="cover" fadeDuration={0} /> : fallback}
+    </View>
+  );
+}
+
+// ---- Ancien aperçu : un lecteur en pause, plafonné à MAX_LIVE à l'écran en même temps.
 const MAX_LIVE = 8;
 let live = 0;
 
-export function VideoPoster({ uri, style, fallback }: { uri: string; style?: StyleProp<ViewStyle>; fallback?: ReactNode }) {
+function LegacyPoster({ uri, style, fallback }: { uri: string; style?: StyleProp<ViewStyle>; fallback?: ReactNode }) {
   const [claimed] = useState(() => { if (live < MAX_LIVE) { live += 1; return true; } return false; });
   useEffect(() => () => { if (claimed) live -= 1; }, [claimed]);
   if (!claimed) return <View style={style}>{fallback}</View>;

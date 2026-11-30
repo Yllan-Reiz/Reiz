@@ -405,6 +405,8 @@ function BadgesStripRow({ badges, onAll }: { badges: Badge[]; onAll: () => void 
  *  3. Flottement : au repos, chaque carte monte et descend très légèrement, en décalé.
  * Tout passe par le pilote natif : aucune saccade, même sur un profil chargé.
  */
+const CAROUSEL_BATCH = 12;
+
 function FloatyCarousel({ cardW, overlap, paddingTop, paddingBottom, children }: {
   cardW: number; overlap: number; paddingTop: number; paddingBottom: number; children: ReactNode;
 }) {
@@ -413,6 +415,11 @@ function FloatyCarousel({ cardW, overlap, paddingTop, paddingBottom, children }:
   const swing = useRef(new Animated.Value(0)).current;
   const bob = useRef(new Animated.Value(0)).current;
   const last = useRef({ x: 0, t: Date.now() });
+  // Les cartes arrivent par paquets (audit du 30/11/2026). Avant, un profil de 90 séances montait 90 cartes d'un coup :
+  // 90 photos demandées en même temps, 180 verres et 90 animations, pour 2 cartes visibles. Les suivantes se montent
+  // quand on approche du bout de celles déjà là.
+  const [shown, setShown] = useState(CAROUSEL_BATCH);
+  const shownRef = useRef(CAROUSEL_BATCH);
 
   useEffect(() => {
     const loop = Animated.loop(Animated.sequence([
@@ -430,14 +437,15 @@ function FloatyCarousel({ cardW, overlap, paddingTop, paddingBottom, children }:
       const now = Date.now();
       const v = (off - last.current.x) / Math.max(now - last.current.t, 1); // px par ms
       last.current = { x: off, t: now };
+      if (off > (shownRef.current - 4) * step) { shownRef.current += CAROUSEL_BATCH; setShown(shownRef.current); }
       // La vitesse donne l'amplitude du balancement, puis un ressort le ramène à zéro.
       swing.setValue(Math.max(-1, Math.min(1, v / 1.6)));
       Animated.spring(swing, { toValue: 0, stiffness: 55, damping: 6, mass: 1, useNativeDriver: true }).start();
     },
-  }), [x, swing]);
+  }), [x, swing, step]);
 
   const swingRot = swing.interpolate({ inputRange: [-1, 1], outputRange: ['7deg', '-7deg'] });
-  const cards = Children.toArray(children);
+  const cards = Children.toArray(children).slice(0, shown);
 
   return (
     <Animated.ScrollView

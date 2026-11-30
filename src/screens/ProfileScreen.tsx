@@ -8,7 +8,7 @@ import { supabase, currentUser, storedUserId } from '../lib/supabase';
 import { cacheGet, cacheSet } from '../lib/cache';
 import { frError, inUnit } from '../lib/helpers';
 import * as Haptics from 'expo-haptics';
-import { uploadImage, signOne, resetSignedCache } from '../lib/storage';
+import { uploadImage, signOne, resetSignedCache, MEDIA } from '../lib/storage';
 import { Objective, Update, FeedMeta } from '../lib/types';
 import { HEATMAP_MAX_DAYS, GUTTER, navClearance } from '../constants';
 import { s, F } from '../styles';
@@ -24,12 +24,13 @@ import { PeopleListModal } from '../components/PeopleListModal';
 import { MyFriendsBubble } from '../components/MyFriendsBubble';
 import { SportBadge } from '../components/SportBadge';
 import { SettingsScreen } from './SettingsScreen';
-import { loadProfilePosts, loadPost } from '../lib/posts';
+import { loadProfilePosts, loadPost, deleteObjective } from '../lib/posts';
 import { selectObjectives } from '../lib/objectives';
 import { ObjectiveEditSheet } from '../components/ObjectiveEditSheet';
 import { CloseCircleBubble } from '../components/CloseCircleBubble';
 import { resetCloseCircle } from '../lib/closeCircle';
 import { forgetLiveActivityToken } from '../lib/liveActivity';
+import { forgetPushToken } from '../lib/notifications';
 import { t, tp, formatDate } from '../i18n';
 import { mark } from '../lib/perf';
 import { FEATURES } from '../lib/features';
@@ -197,14 +198,14 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
         text: t('common.takePhoto'),
         onPress: async () => {
           if (!(await askCamera())) return;
-          const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!result.canceled) uploadAvatar(result.assets[0].uri);
         }
       },
       {
         text: t('common.pickFromLibrary'),
         onPress: async () => {
-          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: MEDIA.pickQuality, allowsEditing: true, aspect: [1, 1] });
           if (!result.canceled) uploadAvatar(result.assets[0].uri);
         }
       },
@@ -249,7 +250,7 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
         {
           text: t('common.delete'), style: 'destructive',
           onPress: async () => {
-            const { error } = await supabase.from('objectives').delete().eq('id', o.id);
+            const error = await deleteObjective(o.id);
             if (error) { Alert.alert(t('common.error'), frError(error)); return; }
             setObjectives(prev => prev.filter(x => x.id !== o.id));
           },
@@ -264,12 +265,19 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
   const handleSignOut = async () => {
     Alert.alert(t('profile.signOutTitle'), t('profile.signOutText'), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('settings.signOut'), style: 'destructive', onPress: async () => { await forgetLiveActivityToken(); supabase.auth.signOut(); } }
+      { text: t('settings.signOut'), style: 'destructive', onPress: async () => {
+        await forgetLiveActivityToken();
+        await forgetPushToken();
+        // Sans réseau, la déconnexion échoue et laisse connecté : on le dit (avant le 30/11/2026, rien ne se passait).
+        const { error } = await supabase.auth.signOut();
+        if (error) Alert.alert(t('common.error'), frError(error));
+      } }
     ]);
   };
 
   // Obligatoire pour l'App Store : l'utilisateur doit pouvoir supprimer son compte.
   // La suppression réelle est faite côté serveur (edge function "delete-account").
+  const deleteLock = useRef(false);
   const handleDeleteAccount = () => {
     Alert.alert(
       t('settings.deleteAccount'),
@@ -279,8 +287,14 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
         {
           text: t('profile.deleteForever'), style: 'destructive',
           onPress: async () => {
+            // Un seul appel à la fois, et les Réglages se ferment pour laisser voir la roue (elle était dessinée dessous,
+            // donc invisible : on pouvait retoucher « Supprimer », et le 2e appel affichait « échec » alors que le 1er
+            // avait réussi).
+            if (deleteLock.current) return;
+            deleteLock.current = true;
+            setShowSettings(false);
             setDeleting(true);
-            const { error } = await supabase.functions.invoke('delete-account');
+            const { error } = await supabase.functions.invoke('delete-account').finally(() => { deleteLock.current = false; });
             setDeleting(false);
             if (error) { Alert.alert(t('common.error'), t('profile.deleteFailed')); return; }
             supabase.auth.signOut().catch(() => {});

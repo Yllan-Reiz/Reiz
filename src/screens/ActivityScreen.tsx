@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { cacheGet, cacheSet } from '../lib/cache';
 import { View, Text, TouchableOpacity, FlatList, Image, ActivityIndicator, RefreshControl, ScrollView, Alert, Animated, Easing, StyleSheet } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -242,10 +243,13 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
   // Change à chaque tirage vers le bas : la régularité du cercle se recalcule.
   const [rhythmKey, setRhythmKey] = useState(0);
 
+  // L'Activité s'affiche d'abord depuis la mémoire du téléphone, comme le fil et le profil (audit du 30/11/2026) :
+  // avant, la roue tournait à chaque ouverture, le temps de quatre ou cinq allers-retours à la suite.
+  const painted = useRef(false);
   const load = async (silent = false) => {
     if (!currentUserId) return;
     if (silent) setRhythmKey(k => k + 1);
-    if (!silent) setLoading(true);
+    if (!silent && !painted.current) setLoading(true);
     const { data, error } = await supabase
       .from('notifications')
       .select('id, type, created_at, read_at, actor_id, update_id, comment_id, objective_id, emoji, preview, actor:users!notifications_actor_id_fkey(full_name, avatar_url), updates(photo_url, objectives(emoji, title)), objectives(emoji, title)')
@@ -272,7 +276,11 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
       }
       // Les demandes d'ami et les invitations de défi vivent en tête de page (« À traiter »), tant qu'elles
       // attendent une réponse : on ne les répète pas dans la liste.
-      setItems(rows.filter(r => r.type !== 'friend_request' && r.type !== 'challenge_invite'));
+      const list = rows.filter(r => r.type !== 'friend_request' && r.type !== 'challenge_invite');
+      setItems(list);
+      // Les lignes sont là : plus de roue, les demandes d'ami du haut de page arrivent juste après.
+      painted.current = true;
+      setLoading(false);
       const [pend, duels] = await Promise.all([
         supabase.from('friendships')
           .select('requester:users!friendships_requester_id_fkey(id, full_name, avatar_url)')
@@ -281,7 +289,11 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
       ]);
       const reqs = ((pend.data || []) as any[]).map(f => f.requester).filter(Boolean);
       const signed = await signAvatars(reqs.map((r: any) => r.avatar_url));
-      setRequests(reqs.map((r: any) => ({ id: r.id, full_name: r.full_name, avatar_url: r.avatar_url ? signed[r.avatar_url] ?? null : null })));
+      const pendingList = reqs.map((r: any) => ({ id: r.id, full_name: r.full_name, avatar_url: r.avatar_url ? signed[r.avatar_url] ?? null : null }));
+      setRequests(pendingList);
+      // Tout est marqué lu en ouvrant : la copie gardée l'est aussi, sinon la prochaine ouverture rallumerait les points.
+      const now = new Date().toISOString();
+      cacheSet(`activity.${currentUserId}`, { items: list.map(r => (r.read_at ? r : { ...r, read_at: now })), requests: pendingList });
       setDuelInvites((duels || []).filter(d => d.status === 'pending' && !d.sentByMe));
       // Ouvrir le fil vaut lecture : la pastille rouge du cœur disparaît.
       if (rows.some(r => !r.read_at)) {
@@ -293,7 +305,20 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [currentUserId]);
+  useEffect(() => {
+    if (!currentUserId) return;
+    let alive = true;
+    cacheGet<{ items: Row[]; requests: { id: string; full_name: string; avatar_url: string | null }[] }>(`activity.${currentUserId}`, 12 * 3600 * 1000).then(saved => {
+      if (!alive || !saved || painted.current) return;
+      painted.current = true;
+      setItems(saved.items || []);
+      setRequests(saved.requests || []);
+      setLoading(false);
+    });
+    load();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentUserId]);
 
   // Rouvre le post concerné, avec ses réactions et son compteur de commentaires.
   const showPost = async (updateId: string, comments: boolean) => {

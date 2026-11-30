@@ -40,7 +40,7 @@ import { ProfileScreen } from './ProfileScreen';
 import { FriendProfileScreen } from './FriendProfileScreen';
 import { ActivityScreen } from './ActivityScreen';
 import { NotifNudge, type NotifNudgeReason } from '../components/NotifNudge';
-import { attachDuoNames, attachReactors } from '../lib/posts';
+import { attachDuoNames, attachReactors, deleteObjective, POST_SELECT } from '../lib/posts';
 import { validatedDuoIds, answeredDuoIds } from '../lib/duo';
 import { ObjectiveEditSheet } from '../components/ObjectiveEditSheet';
 import { ObjectivesTab } from '../components/ObjectivesTab';
@@ -332,7 +332,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     const since = new Date(Date.now() - (weekly ? SMALL_CIRCLE_HOURS : FEED_WINDOW_HOURS) * 3600 * 1000).toISOString();
     const { data, error } = await supabase
       .from('updates')
-      .select('id, caption, progress_value, created_at, photo_url, user_id, pinned_at, with_user_ids, objective_id, moment, moment_late_min, objectives(visibility, unit, target_value, title, emoji, completed_at, per_week, deadline, starts_at), users(full_name, username, avatar_url)')
+      .select(POST_SELECT)
       .in('user_id', circleIds)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
@@ -477,11 +477,19 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     fetchObjectives(true);
   };
 
+  // Ma série de semaines. Lecture ratée (sous-sol de salle, réseau coupé) : `lastPostAt` n'est pas renseigné, et on ne
+  // touche à rien. Avant le 30/11/2026, la série s'affichait à 0, la flamme s'éteignait, et ce zéro était gardé 24 h
+  // dans la mémoire du téléphone.
+  const applyWeek = (uid: string, w: WeekState) => {
+    if (w.lastPostAt === undefined) return;
+    setWeek(w); setLastPostAt(w.lastPostAt); cacheSet(`week.${uid}`, w); setFlame(uid, w.weeks >= 1);
+  };
+
   const onRefresh = async () => {
     if (!userId) return;
     setRefreshing(true);
     setWinsKey(k => k + 1);
-    loadWeekState(userId).then(w => { setWeek(w); setLastPostAt(w.lastPostAt); cacheSet(`week.${userId}`, w); setFlame(userId, w.weeks >= 1); });
+    loadWeekState(userId).then(w => applyWeek(userId, w), () => {});
     loadFlames(true).catch(() => {});
     fetchPendingCount();
     fetchFriendCount();
@@ -501,8 +509,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
           text: t('common.delete'),
           style: 'destructive',
           onPress: async () => {
-            await supabase.from('updates').delete().eq('objective_id', id);
-            const { error } = await supabase.from('objectives').delete().eq('id', id);
+            // Une seule suppression : la base efface les publications en cascade, puis leurs fichiers partent du stockage.
+            const error = await deleteObjective(id);
             if (error) { Alert.alert(t('common.error'), frError(error)); return; }
             fetchObjectives(true);
             if (userId) loadFeedPage(0, userId, true);
@@ -602,7 +610,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       myInviteLink(uid).catch(() => {}); // lien d'invitation prêt avant le premier partage
       // Empreinte floue de mes dernières séances (fil de découverte), sans gêner l'ouverture.
       if (FEATURES.discoverFeed) setTimeout(() => { healMyBlurhashes(uid).catch(() => {}); }, 5000);
-      loadWeekState(uid).then(w => { setWeek(w); setLastPostAt(w.lastPostAt); cacheSet(`week.${uid}`, w); setFlame(uid, w.weeks >= 1); });
+      loadWeekState(uid).then(w => applyWeek(uid, w), () => {});
       // Les flammes de tout le cercle, à côté des photos de profil (elle remplace la série du haut du fil).
       loadFlames().catch(() => {});
       fetchPendingCount(uid);
@@ -652,7 +660,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               )}
               <InviteCircleCard userId={userId} friendCount={friendCount} />
               {/* Moment Reiz (phase 29) : qui de ton cercle a posté aujourd'hui. */}
-              <CircleTodayCard onOpenProfile={openProfile} />
+              <CircleTodayCard reloadKey={winsKey} onOpenProfile={openProfile} />
               {/* Un rythme fini dans le cercle (15/11/2026) : la carte et le parcours en images. */}
               {FEATURES.circleWins && !!userId && <CircleWinsCard userId={userId} reloadKey={winsKey} onOpenProfile={openProfile} />}
               {/* Défis en cours et invitations reçues : de retour dans le fil (ils restent aussi dans l'Activité). */}
@@ -669,6 +677,30 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               </>
   // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [userId, duelKey, winsKey, loadingObj, objectives.length, friendCount, onPost, week, soloObjective]);
+
+  // Le bas du fil (fin de liste et fil de découverte) : même règle que l'en-tête. Avant le 30/11/2026, ses cartes
+  // (jusqu'à 20 séances floutées) se redessinaient à chaque carte qui entrait ou sortait de l'écran.
+  const feedFooter = useMemo(() => (
+              <View style={{ minHeight: bottomPad, paddingTop: 10 }}>
+                <View style={{ alignItems: 'center' }}>
+                  {loadingMore ? <ActivityIndicator color="#fff" /> : null}
+                  {!loadingMore && !hasMore && updates.length > 0 ? (
+                    <Text style={{ color: '#8a8a8a', fontSize: 12, textAlign: 'center', paddingHorizontal: 24 }}>
+                      {t(weekFeed ? 'main.feedEndWeek' : 'main.feedEnd')}
+                    </Text>
+                  ) : null}
+                </View>
+                {/* Fil de découverte (26/11/2026) : sous le fil du cercle, une fois arrivé au bout, tant qu'on a peu
+                    d'amis. Rechargé avec le geste « tirer pour actualiser » (winsKey). Hors du bloc centré au-dessus :
+                    centré, son texte ne revenait pas à la ligne. */}
+                {FEATURES.discoverFeed && !!userId && !loadingFeed && !hasMore && friendCount !== null && (
+                  // Peu d'amis : tout le monde (amis d'amis en tête). Au-delà : seulement quatre amis d'amis.
+                  <DiscoverFeed userId={userId} reloadKey={winsKey} onOpenProfile={openProfile} bottomPad={bottomPad}
+                    onlyMutual={friendCount >= DISCOVER_MAX_FRIENDS} />
+                )}
+              </View>
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [bottomPad, loadingMore, hasMore, updates.length > 0, weekFeed, userId, loadingFeed, friendCount, winsKey]);
 
   if (viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
   // L'activité s'ouvre PAR-DESSUS la page où tu es (le fil, les objectifs, les amis...) : le verre floute cette
@@ -784,26 +816,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
                 )
               )
             }
-            ListFooterComponent={
-              <View style={{ minHeight: bottomPad, paddingTop: 10 }}>
-                <View style={{ alignItems: 'center' }}>
-                  {loadingMore ? <ActivityIndicator color="#fff" /> : null}
-                  {!loadingMore && !hasMore && updates.length > 0 ? (
-                    <Text style={{ color: '#8a8a8a', fontSize: 12, textAlign: 'center', paddingHorizontal: 24 }}>
-                      {t(weekFeed ? 'main.feedEndWeek' : 'main.feedEnd')}
-                    </Text>
-                  ) : null}
-                </View>
-                {/* Fil de découverte (26/11/2026) : sous le fil du cercle, une fois arrivé au bout, tant qu'on a peu
-                    d'amis. Rechargé avec le geste « tirer pour actualiser » (winsKey). Hors du bloc centré au-dessus :
-                    centré, son texte ne revenait pas à la ligne. */}
-                {FEATURES.discoverFeed && !!userId && !loadingFeed && !hasMore && friendCount !== null && (
-                  // Peu d'amis : tout le monde (amis d'amis en tête). Au-delà : seulement quatre amis d'amis.
-                  <DiscoverFeed userId={userId} reloadKey={winsKey} onOpenProfile={openProfile} bottomPad={bottomPad}
-                    onlyMutual={friendCount >= DISCOVER_MAX_FRIENDS} />
-                )}
-              </View>
-            }
+            ListFooterComponent={feedFooter}
             renderItem={({ item, index }) => (
               <FeedCardInFeed
                 u={item}

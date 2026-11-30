@@ -80,6 +80,10 @@ async function computeCircleRhythm(force: boolean): Promise<CircleRhythm | null>
     signAvatars([...people.values()].map(p => p.avatar_url)),
   ]);
 
+  // Lecture des séances ratée (réseau) : on ne calcule rien et on ne garde rien. Avant le 30/11/2026, tous les amis
+  // passaient à « rien posté » pendant 5 minutes : flammes éteintes, et tout le cercle proposé à la relance.
+  if (posts.error) return null;
+
   const week = currentWeekKeys();
   const todayIdx = (new Date().getDay() + 6) % 7;
   const today0 = new Date(); today0.setHours(0, 0, 0, 0);

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Image, AppState } from 'react-native';
+import { View, Text, TouchableOpacity, Image, AppState, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { supabase } from '../lib/supabase';
 import { signAvatars } from '../lib/storage';
 import { track } from '../lib/track';
+import { frError } from '../lib/helpers';
 import { GlassSurface } from './GlassSurface';
 import { F } from '../styles';
 import { t, tp, dirIcon } from '../i18n';
@@ -31,9 +32,12 @@ export function PendingRequestsCard({ userId, from, onChanged, onSeeAll, style }
 
   const load = useCallback(async () => {
     if (!userId) return;
-    const { data } = await supabase.from('friendships')
+    const { data, error } = await supabase.from('friendships')
       .select('id, created_at, requester:users!friendships_requester_id_fkey(id, full_name, avatar_url)')
       .eq('receiver_id', userId).eq('status', 'pending').order('created_at', { ascending: false });
+    // Lecture ratée (réseau) : la carte reste telle quelle. Avant, elle disparaissait alors que la pastille de l'onglet
+    // Amis comptait toujours les demandes (audit du 30/11/2026).
+    if (error) return;
     const rows = ((data as any[]) || []).filter(r => r.requester);
     const signed = await signAvatars(rows.map(r => r.requester.avatar_url));
     setReqs(rows.map(r => ({ friendshipId: r.id, id: r.requester.id, name: r.requester.full_name, avatar: r.requester.avatar_url ? signed[r.requester.avatar_url] ?? null : null })));
@@ -53,7 +57,8 @@ export function PendingRequestsCard({ userId, from, onChanged, onSeeAll, style }
       ? await supabase.from('friendships').update({ status: 'accepted' }).eq('id', r.friendshipId)
       : await supabase.from('friendships').delete().eq('id', r.friendshipId);
     setBusy(null);
-    if (error) return;
+    // Refus du serveur ou pas de réseau : on le dit (avant, le bouton ne faisait rien, sans un mot).
+    if (error) { Alert.alert(t('common.error'), frError(error)); return; }
     if (accept) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     else Haptics.selectionAsync().catch(() => {});
     track('friend_answer', { from, accept }, from);

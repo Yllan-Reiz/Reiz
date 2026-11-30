@@ -30,3 +30,21 @@ export async function registerForPushNotifications(userId: string) {
     await supabase.from('users').update({ push_token: token }).eq('id', userId);
   } catch (_) {}
 }
+
+/**
+ * À la déconnexion (audit du 30/11/2026) : ce téléphone ne doit plus recevoir les notifications du compte qu'on quitte.
+ * Avant, le jeton restait rangé sur le serveur : le téléphone déconnecté continuait d'afficher « Léa a réagi », les
+ * extraits de commentaires et « Ta séance du jour » de ce compte, jusqu'à ce qu'un autre compte s'y connecte.
+ * Deux secondes au plus : sans réseau, la déconnexion n'attend pas. Le jeton est rangé de nouveau à la reconnexion.
+ */
+export async function forgetPushToken(): Promise<void> {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const uid = session?.user?.id;
+    if (!uid) return;
+    await Promise.race([
+      supabase.from('users').update({ push_token: null }).eq('id', uid).then(() => {}, () => {}),
+      new Promise<void>(resolve => setTimeout(resolve, 2000)),
+    ]);
+  } catch {}
+}

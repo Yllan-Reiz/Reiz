@@ -42,7 +42,9 @@ export function CircleTodayCard({ reloadKey, onOpenProfile }: { reloadKey?: numb
       loadCircleRhythm(force),
       loadCloseCircle().catch(() => []),
     ]);
-    if (!rhythm || rhythm.friends.length === 0) { setFaces([]); return; }
+    // Lecture ratée (réseau) : on garde la carte telle qu'elle était, au lieu de la faire disparaître.
+    if (!rhythm) { setFaces(f => f ?? []); return; }
+    if (rhythm.friends.length === 0) { setFaces([]); return; }
     const closeIds = new Set(close.map(c => c.id));
     const inClose = rhythm.friends.filter(f => closeIds.has(f.id));
     const members: FriendRhythm[] = inClose.length >= 2
@@ -67,9 +69,9 @@ export function CircleTodayCard({ reloadKey, onOpenProfile }: { reloadKey?: numb
     setFullDays(full);
   }, []);
 
-  useEffect(() => { load(true); }, [load, reloadKey]);
+  useEffect(() => { load(true).catch(() => {}); }, [load, reloadKey]);
   useEffect(() => {
-    const sub = AppState.addEventListener('change', st => { if (st === 'active') load(false); });
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') load(false).catch(() => {}); });
     return () => sub.remove();
   }, [load]);
 

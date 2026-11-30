@@ -21,8 +21,13 @@ export function addWeeks(day: string, weeks: number): string {
 }
 
 /** Semaines entre deux jours, au moins 1 (une période de 84 jours = 12 semaines). */
+// Audit du 30/11/2026 : on compte d'abord des jours entiers. D'un midi à l'autre, une période qui traverse le retour à
+// l'heure d'hiver dure 84 jours et 1 heure : arrondie vers le haut en semaines, elle en valait 13 au lieu de 12 (cible
+// de 52 séances au lieu de 48). Et après le passage à l'heure d'été, le numéro de semaine changeait un jour trop tard.
+const daysBetween = (start: string, end: string) => Math.round((atNoon(end).getTime() - atNoon(start).getTime()) / DAY);
+
 export function weeksBetween(start: string, end: string): number {
-  return Math.max(1, Math.ceil((atNoon(end).getTime() - atNoon(start).getTime()) / (7 * DAY)));
+  return Math.max(1, Math.ceil(daysBetween(start, end) / 7));
 }
 
 /** Nombre de semaines de la période d'un rythme. */
@@ -34,8 +39,7 @@ export function weeksTotal(o: Objective): number {
 /** Semaine en cours, de 1 à weeksTotal. */
 export function weekIndex(o: Objective): number {
   const total = weeksTotal(o);
-  const start = o.starts_at ? atNoon(o.starts_at).getTime() : Date.now();
-  const days = Math.floor((atNoon(localDay()).getTime() - start) / DAY);
+  const days = o.starts_at ? daysBetween(o.starts_at, localDay()) : 0;
   return Math.max(1, Math.min(total, Math.floor(days / 7) + 1));
 }
 

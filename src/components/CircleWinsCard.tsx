@@ -29,6 +29,8 @@ const WINDOW_HOURS = 72;
 const MIN_PCT = 60;
 const MAX_WINS = 3;
 const THUMBS = 4;
+// Vignettes du parcours d'un rythme fini, gardées le temps du lancement (clé : l'objectif).
+const winThumbs = new Map<string, string[]>();
 
 type Win = { id: string; userId: string; title: string; done: number; total: number; name: string; avatar: string | null; thumbs: string[] };
 type Received = { names: string[]; emojis: string[] };
@@ -65,6 +67,9 @@ export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: s
         name: (p?.full_name || '').split(' ')[0] || t('activity.someone'), avatar: p?.avatar_url ? signed[p.avatar_url] ?? null : null, thumbs: [],
       };
     });
+    // Les vignettes déjà connues restent en place : avant le 30/11/2026, chaque actualisation les vidait puis les
+    // recalculait (la rangée d'images disparaissait, la carte changeait de hauteur et le fil sautait).
+    base.forEach(w => { w.thumbs = winThumbs.get(w.id) ?? []; });
     setWins(base);
     if (FEATURES.congratsWins) {
       const theirs = base.filter(w => w.userId !== userId).map(w => w.id);
@@ -89,10 +94,14 @@ export function CircleWinsCard({ userId, reloadKey, onOpenProfile }: { userId: s
         }, () => {});
     }
     // Les images arrivent ensuite, sans retarder la carte (vignettes des vidéos comprises).
-    base.forEach(w => {
+    // Un rythme fini ne change plus : son parcours (tous ses posts, une image tirée de chaque vidéo) n'est lu qu'une
+    // fois par lancement, plus à chaque ouverture du fil ni à chaque « tirer pour actualiser ».
+    base.filter(w => !winThumbs.has(w.id)).forEach(w => {
       loadJourney(w.id).then(j => {
         const thumbs = (j?.steps || []).map(s => s.thumb).filter(Boolean).slice(-THUMBS) as string[];
-        if (thumbs.length) setWins(prev => prev.map(x => (x.id === w.id ? { ...x, thumbs } : x)));
+        if (!thumbs.length) return;
+        winThumbs.set(w.id, thumbs);
+        setWins(prev => prev.map(x => (x.id === w.id ? { ...x, thumbs } : x)));
       }, () => {});
     });
   }, [userId]);

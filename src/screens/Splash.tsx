@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { setAuthBusy } from '../lib/authBusy';
 import { View, Text, TouchableOpacity, TextInput, Image, StatusBar, Alert, ActivityIndicator } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/helpers';
@@ -23,6 +24,8 @@ export function Splash({ onNext }: { onNext: () => void }) {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const insets = useSafeAreaInsets();
+  // Formulaire ouvert ou connexion en cours : l'app ne redémarre pas pour une mise à jour (voir lib/authBusy.ts).
+  useEffect(() => { setAuthBusy(showLogin || loading); return () => setAuthBusy(false); }, [showLogin, loading]);
 
   const handleLogin = async () => {
     if (!email || !password) { Alert.alert(t('common.error'), t('common.fillAll')); return; }
