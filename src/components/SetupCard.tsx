@@ -10,6 +10,8 @@ import { supabase } from '../lib/supabase';
 import { loadPlaces, AUTO_SUPPORTED } from '../lib/presence';
 import { registerForPushNotifications } from '../lib/notifications';
 import { track } from '../lib/track';
+import { cacheSet } from '../lib/cache';
+import { FEATURES } from '../lib/features';
 import { s, F } from '../styles';
 import { t, tp, dirIcon } from '../i18n';
 
@@ -41,7 +43,15 @@ function SetupShell({ children }: { children: React.ReactNode }) {
     : <GlassSurface radius={28} style={{ marginBottom: 14 }}>{children}</GlassSurface>;
 }
 
-export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhoto, onAddObjective, onFindFriends }: {
+// Navigation fluide (30/11/2026, FEATURES.smoothNav) : le dernier état de la carte est gardé sur le téléphone
+// (src/lib/cache.ts). À l'ouverture suivante, Main le relit en même temps que le fil et la carte est là dès le premier
+// affichage. Avant, elle attendait ses cinq vérifications (photo, premier post, salle, notifications, « plus tard »)
+// puis apparaissait d'un coup en poussant tout le fil vers le bas.
+// `shown` à false : la carte n'était pas affichée (profil complet, ou repoussée par la croix) ; rien n'est avancé.
+export type SetupSnap = { shown: boolean; hasPhoto: boolean; hasPosted: boolean; hasPlace: boolean; notifs: boolean };
+export const setupKey = (uid: string) => `setup.${uid}`;
+
+export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhoto, onAddObjective, onFindFriends, initial, reloadKey }: {
   userId: string | null;
   /** null tant que ce n'est pas chargé : la carte attend pour ne pas clignoter. */
   hasObjective: boolean | null;
@@ -50,6 +60,10 @@ export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhot
   onAddPhoto: () => void;
   onAddObjective: () => void;
   onFindFriends: () => void;
+  /** Dernier état connu (mémoire du téléphone), fourni par Main. Affiché tant que les vraies vérifications n'ont pas répondu. */
+  initial?: SetupSnap | null;
+  /** Change à chaque retour sur le fil (resté monté) : la carte se relit, par exemple après l'ajout d'une photo. */
+  reloadKey?: number;
 }) {
   const [hasPhoto, setHasPhoto] = useState<boolean | null>(null);
   const [hasPosted, setHasPosted] = useState<boolean | null>(null);
@@ -57,6 +71,21 @@ export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhot
   const [notifs, setNotifs] = useState<boolean | null>(null);
   const [later, setLater] = useState<boolean | null>(null);
   const [placeOpen, setPlaceOpen] = useState(false);
+
+  // Rien de vérifié encore et un état gardé où la carte était affichée : on l'adopte PENDANT le rendu (React recommence
+  // aussitôt, avant d'afficher). La carte est ainsi dans la même image que les posts. Les vraies vérifications
+  // corrigent ensuite chaque ligne à mesure qu'elles répondent.
+  // Ligne par ligne : une vérification du téléphone (« plus tard », notifications) peut avoir répondu avant que l'état
+  // gardé n'arrive ; elle fait foi, seul ce qui est encore inconnu est repris.
+  const [adopted, setAdopted] = useState(false);
+  if (!adopted && initial?.shown) {
+    setAdopted(true);
+    if (later === null) setLater(false);
+    if (hasPhoto === null) setHasPhoto(initial.hasPhoto);
+    if (hasPosted === null) setHasPosted(initial.hasPosted);
+    if (hasPlace === null) setHasPlace(initial.hasPlace);
+    if (notifs === null) setNotifs(initial.notifs);
+  }
 
   // Ce que le téléphone sait (salle, notifications) se relit au retour dans l'app : l'utilisateur a pu
   // accepter les notifications dans les Réglages de l'iPhone.
@@ -67,10 +96,12 @@ export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhot
 
   // null : pas encore su. true : profil déjà complet, rien à lire ni à afficher.
   const [complete, setComplete] = useState<boolean | null>(null);
+  // `reloadKey` : le fil reste monté (navigation fluide), la carte n'est donc plus reconstruite à chaque retour.
+  // Elle refait ses vérifications quand on revient sur le fil, comme avant.
   useEffect(() => {
     if (!userId) return;
     AsyncStorage.getItem(doneKey(userId)).then(v => setComplete(!!v && Date.now() - Number(v) < DONE_MS), () => setComplete(false));
-  }, [userId]);
+  }, [userId, reloadKey]);
 
   useEffect(() => {
     if (!userId || complete !== false) return;
@@ -84,7 +115,15 @@ export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhot
     checkDevice();
     const sub = AppState.addEventListener('change', st => { if (st === 'active') checkDevice(); });
     return () => sub.remove();
-  }, [userId, checkDevice, complete]);
+  }, [userId, checkDevice, complete, reloadKey]);
+
+  // Gardé pour la prochaine ouverture (voir SetupSnap), une fois que tout est su. Interrupteur éteint : rien n'est écrit.
+  useEffect(() => {
+    if (!FEATURES.smoothNav || !userId) return;
+    if (later === null || hasObjective === null || friendCount === null || hasPhoto === null || hasPosted === null || hasPlace === null || notifs === null) return;
+    const todo = [hasObjective && !hasPosted, !hasPhoto, !hasObjective, friendCount === 0, AUTO_SUPPORTED && !hasPlace, !notifs].some(Boolean);
+    cacheSet(setupKey(userId), { shown: !later && todo && complete !== true, hasPhoto, hasPosted, hasPlace, notifs } as SetupSnap);
+  }, [userId, complete, later, hasObjective, friendCount, hasPhoto, hasPosted, hasPlace, notifs]);
 
   const enableNotifs = async () => {
     const cur = await Notifications.getPermissionsAsync().catch(() => null);
@@ -94,7 +133,8 @@ export function SetupCard({ userId, hasObjective, friendCount, onPost, onAddPhot
     checkDevice();
   };
 
-  if (!userId || later !== false || hasObjective === null || friendCount === null || hasPhoto === null || hasPosted === null || hasPlace === null || notifs === null) return null;
+  // `complete` : profil déjà complet (su par le téléphone). Sans les vérifications, un état gardé ne doit rien afficher.
+  if (!userId || complete === true || later !== false || hasObjective === null || friendCount === null || hasPhoto === null || hasPosted === null || hasPlace === null || notifs === null) return null;
 
   const steps: { id: StepId; done: boolean; onPress: () => void }[] = [
     // Sans objectif il n'y a rien à poster : la ligne arrive une fois l'objectif créé.

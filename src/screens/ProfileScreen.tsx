@@ -34,6 +34,7 @@ import { forgetPushToken } from '../lib/notifications';
 import { t, tp, formatDate } from '../i18n';
 import { mark } from '../lib/perf';
 import { FEATURES } from '../lib/features';
+import { useScreenActive } from '../lib/screenActive';
 
 type ProfileSnapshot = {
   profile: any;
@@ -44,7 +45,14 @@ type ProfileSnapshot = {
   posts: Update[];
 };
 
-export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfile }: { onClose: () => void; streak: number; onCreateObjective: () => void; onViewProfile?: (id: string) => void }) {
+export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfile, syncKey }: {
+  onClose: () => void;
+  streak: number;
+  onCreateObjective: () => void;
+  onViewProfile?: (id: string) => void;
+  /** Navigation fluide : change quand mes objectifs ont bougé ailleurs (créé, modifié ou supprimé dans l'onglet Objectifs). */
+  syncKey?: unknown;
+}) {
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<any>(null);
   const [objectives, setObjectives] = useState<Objective[]>([]);
@@ -96,7 +104,28 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
     })();
   }, []);
 
+  // Navigation fluide (30/11/2026, FEATURES.smoothNav) : l'onglet reste monté quand on le quitte, il garde donc sa
+  // position et ne repasse plus par l'affichage « mémoire puis réseau ». Au retour à l'écran, une mise à jour
+  // discrète (sans roue) : au plus une toutes les 20 secondes, ou tout de suite si mes objectifs ont bougé ailleurs.
+  // Interrupteur éteint : `active` vaut toujours vrai, cet effet ne fait jamais rien.
+  const active = useScreenActive();
+  const wasActive = useRef(active);
+  const lastLoad = useRef(0);
+  const seenSync = useRef(syncKey);
+  useEffect(() => {
+    const back = active && !wasActive.current;
+    wasActive.current = active;
+    // Nom ou bio en cours de saisie : on ne recharge pas, la lecture écraserait ce qui est tapé.
+    if (!back || editingName || editingBio) return;
+    const moved = seenSync.current !== syncKey;
+    if (!moved && Date.now() - lastLoad.current < 20 * 1000) return;
+    loadProfile(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
   const loadProfile = async (silent = false) => {
+    lastLoad.current = Date.now();
+    seenSync.current = syncKey;
     mark('profil:debut', false);
     if (!silent) setLoading(true);
     const user = await currentUser();

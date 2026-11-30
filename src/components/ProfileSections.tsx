@@ -16,6 +16,7 @@ import { DuoStats } from '../lib/duo';
 import { s, F } from '../styles';
 import { isRhythm, rhythmLine, deadlineLabel } from '../lib/goal';
 import { t, tp, unitLabel, formatDate, dirIcon } from '../i18n';
+import { useScreenActive } from '../lib/screenActive';
 
 // ============================================================
 // Badges : calculés à partir des posts et objectifs, rien en base.
@@ -421,14 +422,19 @@ function FloatyCarousel({ cardW, overlap, paddingTop, paddingBottom, children }:
   const [shown, setShown] = useState(CAROUSEL_BATCH);
   const shownRef = useRef(CAROUSEL_BATCH);
 
+  // Navigation fluide (30/11/2026) : un profil peut rester monté sans être à l'écran (onglet gardé en mémoire, profil
+  // recouvert par un autre). Le flottement s'arrête alors, et reprend au retour. Sans la navigation fluide, `onScreen`
+  // vaut toujours vrai : la boucle tourne comme avant.
+  const onScreen = useScreenActive();
   useEffect(() => {
+    if (!onScreen) return;
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(bob, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       Animated.timing(bob, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [bob]);
+  }, [bob, onScreen]);
 
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
     useNativeDriver: true,

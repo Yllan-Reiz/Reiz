@@ -24,7 +24,15 @@ import { choose } from '../lib/choose';
 import { t, tp, formatDate } from '../i18n';
 import { FEATURES } from '../lib/features';
 
-export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: { userId: string; onClose: () => void; onOpenProfile?: (id: string) => void; onDuo?: (friendId: string) => void }) {
+export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
+  userId: string;
+  onClose: () => void;
+  onOpenProfile?: (id: string) => void;
+  onDuo?: (friendId: string) => void;
+  /** Navigation fluide : une demande vient d'être envoyée ou acceptée, ou la personne bloquée. La page restée montée
+   *  dessous (l'onglet Amis) se relira à son retour à l'écran. */
+  onRelationChanged?: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<any>(null);
   const [objectives, setObjectives] = useState<Objective[]>([]);
@@ -124,6 +132,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: {
     // Rechargement plutôt que « envoyée » d'office : si cette personne t'avait
     // déjà demandé, le serveur accepte directement et vous êtes amis.
     setReloadKey(k => k + 1);
+    onRelationChanged?.();
   };
 
   const acceptFriend = async () => {
@@ -133,6 +142,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: {
     setRelBusy(false);
     if (error) { Alert.alert(t('common.error'), frError(error)); return; }
     setReloadKey(k => k + 1);
+    onRelationChanged?.();
   };
 
   // Défi d'une semaine : toujours relire l'état côté serveur après une action (c'est lui qui fait foi).
@@ -184,6 +194,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo }: {
           if (error && !/duplicate key/i.test(error.message || '')) { Alert.alert(t('common.error'), frError(error)); return; }
           // On supprime aussi le lien d'amitié éventuel
           await supabase.from('friendships').delete().or(`and(requester_id.eq.${currentUserId},receiver_id.eq.${userId}),and(requester_id.eq.${userId},receiver_id.eq.${currentUserId})`);
+          onRelationChanged?.();
           onClose();
         },
       },

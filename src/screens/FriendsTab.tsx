@@ -21,6 +21,7 @@ import { FriendsGlassView } from '../components/FriendsGlassView';
 import { s, F } from '../styles';
 import { t, tp, dirIcon } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
+import { useScreenActive } from '../lib/screenActive';
 
 // Avatars des lignes (image si dispo, sinon initiale). Hors du composant : définis dedans, React les recréait à chaque
 // rendu et rechargeait tous les visages de la liste.
@@ -35,7 +36,12 @@ function SuggestAvatar({ url, name }: { url?: string | null; name: string }) {
     : <View style={s.suggestAv}><Text style={s.suggestAvText}>{name.charAt(0).toUpperCase()}</Text></View>;
 }
 
-export function FriendsTab({ onViewProfile, onPendingCount }: { onViewProfile: (userId: string) => void; onPendingCount?: (n: number) => void }) {
+export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
+  onViewProfile: (userId: string) => void;
+  onPendingCount?: (n: number) => void;
+  /** Navigation fluide : change quand une amitié a bougé ailleurs (demande acceptée dans le fil, ajout depuis un profil). */
+  syncKey?: unknown;
+}) {
   const insets = useSafeAreaInsets();
   const [friends, setFriends] = useState<Friend[]>([]);
   const [pending, setPending] = useState<PendingRequest[]>([]);
@@ -143,7 +149,28 @@ export function FriendsTab({ onViewProfile, onPendingCount }: { onViewProfile: (
     init();
   }, []);
 
+  // Navigation fluide (30/11/2026, FEATURES.smoothNav) : l'onglet reste monté quand on le quitte ou qu'un profil
+  // s'ouvre par-dessus. La recherche, les résultats et le défilement sont donc intacts au retour. En échange, il ne
+  // se recharge plus tout seul : au retour à l'écran, une mise à jour discrète (sans roue), au plus une fois par
+  // minute, ou tout de suite si une amitié a bougé ailleurs (`syncKey`).
+  // Interrupteur éteint : `active` vaut toujours vrai, cet effet ne fait jamais rien.
+  const active = useScreenActive();
+  const wasActive = useRef(active);
+  const lastFetch = useRef(0);
+  const seenSync = useRef(syncKey);
+  useEffect(() => {
+    const back = active && !wasActive.current;
+    wasActive.current = active;
+    if (!back || !currentUserId) return;
+    const moved = seenSync.current !== syncKey;
+    if (!moved && Date.now() - lastFetch.current < 60 * 1000) return;
+    fetchFriends(currentUserId, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
   const fetchFriends = async (uid: string, silent = false) => {
+    lastFetch.current = Date.now();
+    seenSync.current = syncKey;
     if (!silent) setLoading(true);
     const { data, error } = await supabase
       .from('friendships')

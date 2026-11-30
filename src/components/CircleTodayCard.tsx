@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, Image, AppState } from 'react-native';
 import { currentUser } from '../lib/supabase';
+import { cacheSet } from '../lib/cache';
+import { FEATURES } from '../lib/features';
 import { loadMyWeekData } from '../lib/helpers';
 import { loadCircleRhythm, FriendRhythm } from '../lib/rhythm';
 import { loadCloseCircle } from '../lib/closeCircle';
@@ -23,7 +25,28 @@ const GAP = 8;
 const FACE = 40;
 const FACE_MIN = 34;
 
-export function CircleTodayCard({ reloadKey, onOpenProfile }: { reloadKey?: number; onOpenProfile?: (id: string) => void }) {
+// Navigation fluide (30/11/2026, FEATURES.smoothNav) : le dernier état de la carte est gardé sur le téléphone
+// (src/lib/cache.ts). À l'ouverture suivante, Main le relit en même temps que le fil et la carte est là dès le premier
+// affichage. Avant, elle arrivait une seconde après les posts (le temps de lire 30 jours de séances du cercle) et
+// poussait tout le fil vers le bas.
+export type CircleTodaySnap = { day: string; faces: Face[]; myPosted: boolean; meScheduled: boolean; fullDays: number; rowW: number };
+export const circleTodayKey = (uid: string) => `circleToday.${uid}`;
+/** L'état gardé, prêt à afficher. Gardé un autre jour : les mêmes visages (la carte garde donc sa taille), mais plus
+ *  personne n'a « déjà posté » : la vraie lecture rallume les visages une seconde plus tard. */
+export function circleTodayFromCache(snap: CircleTodaySnap | null): CircleTodaySnap | null {
+  if (!snap || !Array.isArray(snap.faces)) return null;
+  if (snap.day === new Date().toDateString()) return snap;
+  return { ...snap, faces: snap.faces.map(f => ({ ...f, posted: false, off: false })), myPosted: false, meScheduled: true, fullDays: 0 };
+}
+
+export function CircleTodayCard({ reloadKey, onOpenProfile, initial, softKey }: {
+  reloadKey?: number;
+  onOpenProfile?: (id: string) => void;
+  /** Dernier état connu (mémoire du téléphone), fourni par Main. Affiché tant que la vraie lecture n'est pas arrivée. */
+  initial?: CircleTodaySnap | null;
+  /** Change à chaque retour sur le fil (resté monté) : une relecture légère, comme au retour dans l'app. */
+  softKey?: number;
+}) {
   const [faces, setFaces] = useState<Face[] | null>(null);
   const [myPosted, setMyPosted] = useState(false);
   // Phase 31 : seuls ceux qui ont une séance prévue aujourd'hui comptent. Les autres sont « off », grisés, hors compte.
@@ -32,19 +55,48 @@ export function CircleTodayCard({ reloadKey, onOpenProfile }: { reloadKey?: numb
   // Largeur disponible : les visages se calibrent dessus (31/10/2026 : à 40 points fixes sur une seule ligne, le 6e
   // visage était coupé sur l'iPhone de Yllan).
   const [rowW, setRowW] = useState(0);
+  // La largeur, lue par l'enregistrement en fin de lecture (elle arrive par onLayout, après le premier affichage).
+  const rowWRef = useRef(0);
+  rowWRef.current = rowW;
+
+  // Rien de lu encore et un état gardé disponible : on l'adopte PENDANT le rendu (React recommence aussitôt, avant
+  // d'afficher). La carte est ainsi dans la même image que les posts, pas dans la suivante.
+  const [adopted, setAdopted] = useState(false);
+  if (!adopted && initial && faces === null) {
+    setAdopted(true);
+    setFaces(initial.faces);
+    setMyPosted(initial.myPosted);
+    setMeScheduled(initial.meScheduled);
+    setFullDays(initial.fullDays);
+    if (initial.rowW > 0 && rowW === 0) setRowW(initial.rowW);
+  }
+  const lastLoad = useRef(0);
+  // Ce qui vient d'être gardé. La largeur n'est connue qu'après le premier affichage des visages : dès qu'elle
+  // arrive, l'enregistrement est complété (sans elle, la rangée de visages apparaîtrait une image trop tard).
+  const saved = useRef<{ key: string; snap: Omit<CircleTodaySnap, 'rowW'> } | null>(null);
+  useEffect(() => {
+    if (rowW > 0 && saved.current) cacheSet(saved.current.key, { ...saved.current.snap, rowW });
+  }, [rowW]);
 
   // `force` : à l'arrivée et après un post, on relit tout ; au simple retour dans l'app, la lecture d'il y a moins de
   // 5 minutes suffit (c'était 30 jours de posts du cercle rechargés à chaque changement d'application).
   const load = useCallback(async (force = true) => {
+    lastLoad.current = Date.now();
     const user = await currentUser();
     if (!user) return;
+    // Gardé pour la prochaine ouverture (voir CircleTodaySnap). Interrupteur éteint : rien n'est écrit.
+    const remember = (snap: Omit<CircleTodaySnap, 'day' | 'rowW'>) => {
+      if (!FEATURES.smoothNav) return;
+      saved.current = { key: circleTodayKey(user.id), snap: { ...snap, day: new Date().toDateString() } };
+      cacheSet(saved.current.key, { ...saved.current.snap, rowW: rowWRef.current });
+    };
     const [rhythm, close] = await Promise.all([
       loadCircleRhythm(force),
       loadCloseCircle().catch(() => []),
     ]);
     // Lecture ratée (réseau) : on garde la carte telle qu'elle était, au lieu de la faire disparaître.
     if (!rhythm) { setFaces(f => f ?? []); return; }
-    if (rhythm.friends.length === 0) { setFaces([]); return; }
+    if (rhythm.friends.length === 0) { setFaces([]); remember({ faces: [], myPosted: false, meScheduled: true, fullDays: 0 }); return; }
     const closeIds = new Set(close.map(c => c.id));
     const inClose = rhythm.friends.filter(f => closeIds.has(f.id));
     const members: FriendRhythm[] = inClose.length >= 2
@@ -60,16 +112,24 @@ export function CircleTodayCard({ reloadKey, onOpenProfile }: { reloadKey?: numb
     dates.forEach(d => { const at = new Date(d); if (at >= monday) myDays[(at.getDay() + 6) % 7] = true; });
     // 1.4 : on m'attend aujourd'hui tant que ma semaine n'est pas validée (les jours prévus ne comptent plus).
     const myQuota = quotaFor(myObjs, mondayOf());
-    setMeScheduled(myDays[today] || myDays.filter(Boolean).length < myQuota);
+    const scheduled = myDays[today] || myDays.filter(Boolean).length < myQuota;
+    setMeScheduled(scheduled);
     let full = 0;
     for (let d = 0; d <= today; d++) if (myDays[d] && members.every(m => !m.scheduled[d] || m.posted[d])) full++;
 
+    const nextFaces: Face[] = members.map(m => ({ id: m.id, name: m.full_name, avatar: m.avatar_url, posted: m.posted[today], off: !m.scheduled[today] }));
     setMyPosted(myDays[today]);
-    setFaces(members.map(m => ({ id: m.id, name: m.full_name, avatar: m.avatar_url, posted: m.posted[today], off: !m.scheduled[today] })));
+    setFaces(nextFaces);
     setFullDays(full);
+    remember({ faces: nextFaces, myPosted: myDays[today], meScheduled: scheduled, fullDays: full });
   }, []);
 
   useEffect(() => { load(true).catch(() => {}); }, [load, reloadKey]);
+  // Retour sur le fil resté monté : relecture légère (le cercle gardé 5 minutes suffit), au plus une par minute.
+  useEffect(() => {
+    if (!softKey || Date.now() - lastLoad.current < 60 * 1000) return;
+    load(false).catch(() => {});
+  }, [load, softKey]);
   useEffect(() => {
     const sub = AppState.addEventListener('change', st => { if (st === 'active') load(false).catch(() => {}); });
     return () => sub.remove();

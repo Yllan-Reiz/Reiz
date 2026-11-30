@@ -28,6 +28,7 @@ import { t, tp, dirIcon } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
 import { FlameBadge } from '../components/FlameBadge';
 import { FEATURES } from '../lib/features';
+import { Layer } from '../components/Layers';
 
 type Row = ActivityItem & {
   updates?: { photo_url?: string | null; objectives?: { emoji?: string; title?: string } | null } | null;
@@ -206,9 +207,11 @@ function ActionCard({ icon, title, sub, button, faces, onPress }: { icon: any; t
   );
 }
 
-export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost }: {
+export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost }: {
   /** true : s'affiche par-dessus la page en cours (floutée) au lieu d'un fond à part. */
   overlay?: boolean;
+  /** Navigation fluide : un profil est ouvert par-dessus l'Activité, qui reste montée. La vidéo du post s'arrête. */
+  covered?: boolean;
   currentUserId: string | null;
   /** Ta photo de profil, pour le fond de verre. */
   backdropUrl?: string | null;
@@ -320,10 +323,18 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentUserId]);
 
+  // Navigation fluide (30/11/2026, FEATURES.smoothNav) : le post s'ouvre en calque par-dessus la liste, qui reste
+  // montée dessous et garde sa position. À `false` : l'ancien code, le post remplace la liste (qui repart du haut).
+  const layered = FEATURES.smoothNav;
+  // Un post est en train de s'ouvrir : un deuxième appui rapide ne le charge pas une seconde fois.
+  const opening = useRef(false);
+
   // Rouvre le post concerné, avec ses réactions et son compteur de commentaires.
   const showPost = async (updateId: string, comments: boolean) => {
+    if (layered && opening.current) return;
+    opening.current = true;
     setOpeningPost(true);
-    const res = await loadPost(updateId, currentUserId);
+    const res = await loadPost(updateId, currentUserId).finally(() => { opening.current = false; });
     setOpeningPost(false);
     if (!res) { Alert.alert(t('activity.postNotFound'), t('activity.postNotFoundText')); return; }
     setOpenPost({ ...res, comments });
@@ -334,30 +345,38 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
     if (n.actor_id) return onViewProfile(n.actor_id);
   };
 
-  if (openPost) {
+  // Le post ouvert : le même contenu dans les deux navigations, seul ce qui l'entoure change.
+  const postBody = openPost ? (
+    <>
+      <View style={[s.header, { paddingTop: insets.top + 6 }]}>
+        <TouchableOpacity style={s.backBtn} onPress={() => setOpenPost(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel={t('common.back')}>
+          <Ionicons name={dirIcon('chevron-back')} size={20} color="#888" />
+        </TouchableOpacity>
+        <Text style={s.headerTitle}>{t('activity.post')}</Text>
+        <View style={{ width: 34 }} />
+      </View>
+      <ScrollView style={s.feed} contentContainerStyle={[s.feedPad, { paddingBottom: 40 + insets.bottom }]}>
+        <FeedCard
+          u={openPost.u}
+          meta={openPost.meta}
+          currentUserId={currentUserId}
+          openCommentsOnMount={openPost.comments}
+          // Un profil ouvert par-dessus (toucher l'auteur du post) : la vidéo s'arrête, elle reprend au retour.
+          isActive={!covered}
+          onDuoReply={onDuoReply}
+          onOpenProfile={onViewProfile}
+          onDeleted={() => { setOpenPost(null); load(true); }}
+          onBlocked={() => { setOpenPost(null); load(true); }}
+        />
+      </ScrollView>
+    </>
+  ) : null;
+
+  if (!layered && postBody) {
     return (
       // En calque, le post couvre tout l'écran comme la liste : sinon il se place sous la page restée montée dessous.
       <View style={[s.container, overlay && { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 20 }]}>
-        <View style={[s.header, { paddingTop: insets.top + 6 }]}>
-          <TouchableOpacity style={s.backBtn} onPress={() => setOpenPost(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityLabel={t('common.back')}>
-            <Ionicons name={dirIcon('chevron-back')} size={20} color="#888" />
-          </TouchableOpacity>
-          <Text style={s.headerTitle}>{t('activity.post')}</Text>
-          <View style={{ width: 34 }} />
-        </View>
-        <ScrollView style={s.feed} contentContainerStyle={[s.feedPad, { paddingBottom: 40 + insets.bottom }]}>
-          <FeedCard
-            u={openPost.u}
-            meta={openPost.meta}
-            currentUserId={currentUserId}
-            openCommentsOnMount={openPost.comments}
-            isActive
-            onDuoReply={onDuoReply}
-            onOpenProfile={onViewProfile}
-            onDeleted={() => { setOpenPost(null); load(true); }}
-            onBlocked={() => { setOpenPost(null); load(true); }}
-          />
-        </ScrollView>
+        {postBody}
       </View>
     );
   }
@@ -432,7 +451,10 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
       ) : (
         <FlatList
           data={rows}
-          keyExtractor={(r, i) => (r.kind === 'section' ? `s-${r.title}` : r.e.key) + i}
+          // Avant le 30/11/2026, la clé contenait la position de la ligne : une seule notification nouvelle décalait
+          // toutes les positions, et React reconstruisait toutes les lignes. Chaque intertitre n'apparaît qu'une fois
+          // et chaque entrée a déjà une clé unique (la notification, ou le post dont les réactions sont regroupées).
+          keyExtractor={(r, i) => (layered ? (r.kind === 'section' ? `s-${r.title}` : r.e.key) : (r.kind === 'section' ? `s-${r.title}` : r.e.key) + i)}
           contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 48 + insets.bottom }}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(true); setRefreshing(false); }} tintColor="#fff" colors={['#fff']} progressBackgroundColor="#1a1a1a" />}
@@ -455,6 +477,12 @@ export function ActivityScreen({ overlay, currentUserId, backdropUrl, onClose, o
             return <ActivityRow e={r.e} onPress={() => onPressItem(n)} onAvatar={() => n.actor_id && onViewProfile(n.actor_id)} />;
           }}
         />
+      )}
+      {/* Navigation fluide : le post en calque par-dessus la liste, qui garde sa position de défilement. */}
+      {layered && postBody && openPost && (
+        <Layer key={openPost.u.id} zIndex={21}>
+          <View style={s.container}>{postBody}</View>
+        </Layer>
       )}
     </Animated.View>
   );

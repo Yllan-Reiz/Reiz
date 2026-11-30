@@ -10,7 +10,12 @@ import { Ionicons } from '@expo/vector-icons';
 const SWING = [16, -13, 9, -6, 3, 0];   // degrés, de plus en plus petits
 const EVERY_MS = 7000;                  // rappel discret tant qu'il reste du non lu
 
-export function HeaderBell({ count, size = 30 }: { count: number; size?: number }) {
+export function HeaderBell({ count, size = 30, paused = false }: {
+  count: number;
+  size?: number;
+  /** Navigation fluide : la cloche est cachée sous le profil d'un ami. Elle ne sonne plus tant qu'on ne la voit pas. */
+  paused?: boolean;
+}) {
   const angle = useRef(new Animated.Value(0)).current;
   const still = useRef(false);
 
@@ -21,7 +26,7 @@ export function HeaderBell({ count, size = 30 }: { count: number; size?: number 
   }, []);
 
   useEffect(() => {
-    if (count <= 0) return;
+    if (count <= 0 || paused) return;
     const ring = () => {
       if (still.current) return;
       angle.stopAnimation();
@@ -32,7 +37,7 @@ export function HeaderBell({ count, size = 30 }: { count: number; size?: number 
     const first = setTimeout(ring, 350);
     const loop = setInterval(ring, EVERY_MS);
     return () => { clearTimeout(first); clearInterval(loop); angle.stopAnimation(); angle.setValue(0); };
-  }, [count, angle]);
+  }, [count, angle, paused]);
 
   const rotate = angle.interpolate({ inputRange: [-20, 20], outputRange: ['-20deg', '20deg'] });
   return (

@@ -18,7 +18,10 @@ import { t, tp, dirIcon } from '../i18n';
 type Req = { friendshipId: string; id: string; name: string; avatar: string | null };
 const MAX_ROWS = 3;
 
-export function PendingRequestsCard({ userId, from, onChanged, onSeeAll, style }: {
+export function PendingRequestsCard({ userId, from, onChanged, onSeeAll, style, reloadKey }: {
+  /** Navigation fluide : le fil reste monté, la carte se relit quand cette valeur change (le nombre de demandes en
+   *  attente, par exemple après une réponse donnée dans l'onglet Amis). */
+  reloadKey?: unknown;
   userId: string | null;
   /** Pour le back-office : fil, accueil. */
   from: string;
@@ -48,7 +51,7 @@ export function PendingRequestsCard({ userId, from, onChanged, onSeeAll, style }
     // Une demande peut arriver pendant que l'app dort : relue au retour.
     const sub = AppState.addEventListener('change', st => { if (st === 'active') load(); });
     return () => sub.remove();
-  }, [load]);
+  }, [load, reloadKey]);
 
   const answer = async (r: Req, accept: boolean) => {
     if (busy) return;

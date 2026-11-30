@@ -111,3 +111,15 @@ export const FEATURES = {
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
 export const DISCOVER_MAX_FRIENDS = 5;
+
+  // ---- Navigation fluide (30/11/2026, suite de l'audit). À `false` : l'ancienne navigation, telle quelle.
+  /** Les écrans qui sont derrière restent montés au lieu d'être démontés puis reconstruits.
+   *  1. Le profil d'un ami (et la pile de profils) s'ouvre en calque par-dessus la page : au retour, la recherche de
+   *     l'onglet Amis, le défilement et le fil sont intacts (avant : recherche vidée, onglet rechargé, fil en haut).
+   *  2. Le post ouvert depuis l'Activité s'ouvre en calque par-dessus la liste, qui ne repart plus du haut.
+   *  3. Les onglets déjà visités restent en mémoire : cachés, animations et vidéos à l'arrêt, mise à jour discrète
+   *     au retour (avant : chaque changement d'onglet reconstruisait l'écran).
+   *  4. Les cartes du haut du fil (cercle du jour, mise en route) reviennent de la mémoire du téléphone dès
+   *     l'ouverture : elles ne poussent plus les posts vers le bas en arrivant.
+   *  Vérifié au simulateur iPhone. PAS ENCORE TESTÉ SUR ANDROID. Le code : src/components/Layers.tsx et Main.tsx. */
+  smoothNav: true,
