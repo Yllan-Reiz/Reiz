@@ -374,11 +374,19 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       ...(trimAvailable() ? [{
         text: t('post.importVideo'),
         onPress: async () => {
-          const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['videos'],
-            videoExportPreset: EXPORT_PRESET,
-          });
-          if (!result.canceled) acceptAsset(result.assets[0], true);
+          // Import rapide (30/11/2026, FEATURES.fastVideoImport, iPhone). Avant, l'iPhone recopiait puis réencodait la
+          // vidéo ENTIÈRE avant de la rendre à Reiz (3 à 4 minutes pour une longue vidéo), et notre éditeur n'en
+          // gardait ensuite que 25 secondes. Ici l'iPhone fait d'abord choisir le passage à garder (son écran de coupe,
+          // 25 s au plus), puis ne prépare que ce passage. Notre éditeur (recadrer, pivoter, couper le son) ne s'ouvre
+          // plus tout seul : il reste sur le bouton « Modifier » de l'aperçu, et dans ce menu (« Modifier la vidéo »).
+          // Le réencodage par l'iPhone est gardé exprès : c'est lui qui ramène les vidéos HDR de l'iPhone en couleurs
+          // normales. Essai du 30/11 : sans lui (préréglage « Passthrough »), notre allègement sort un fichier encore
+          // étiqueté HDR, que beaucoup de téléphones afficheraient délavé.
+          const fast = FEATURES.fastVideoImport && Platform.OS === 'ios';
+          const result = await ImagePicker.launchImageLibraryAsync(fast
+            ? { mediaTypes: ['videos'], allowsEditing: true, videoMaxDuration: VIDEO_MAX_SEC, videoExportPreset: EXPORT_PRESET }
+            : { mediaTypes: ['videos'], videoExportPreset: EXPORT_PRESET });
+          if (!result.canceled) acceptAsset(result.assets[0], !fast);
         }
       }] : []),
       ...(photoUri && mediaType === 'video' && trimAvailable() ? [{ text: t('post.editVideo'), onPress: recutVideo }] : []),

@@ -73,6 +73,15 @@ export const FEATURES = {
   /** Vidéo préparée en avance (20/11/2026) : dès qu'elle est choisie, elle est allégée et envoyée pendant qu'on écrit
    *  la légende. À « Publier », il ne reste presque rien à attendre. À `false` : tout repart à l'appui sur Publier. */
   videoPrepare: true,
+  /** Import rapide d'une vidéo de la galerie, sur iPhone (30/11/2026, signalé par Yllan : « ça charge 3, 4 min »).
+   *  Avant, l'iPhone recopiait puis réencodait la vidéo ENTIÈRE avant de la rendre à Reiz, qui n'en gardait ensuite que
+   *  25 secondes : l'attente dépendait de la durée de la vidéo d'origine, sans aucun signe de chargement à l'écran.
+   *  Maintenant l'iPhone fait choisir d'abord le passage à garder (son propre écran de coupe), et ne prépare que ce
+   *  passage. L'éditeur de Reiz (recadrer, pivoter, couper le son) ne s'ouvre plus tout seul après l'import : il reste
+   *  sur le bouton « Modifier » de l'aperçu.
+   *  Mesuré au simulateur, vidéo de 4 minutes en 4K : 3 min 06 avant, une vingtaine de secondes maintenant.
+   *  PAS ENCORE ESSAYÉ SUR UN VRAI IPHONE. À `false` : comme avant. Code : PostScreen.tsx. */
+  fastVideoImport: true,
   // Lot 4
   /** Un écran d'une phrase avant la demande de notifications du téléphone, à la fin de l'accueil. */
   notifsExplainer: true,
@@ -107,10 +116,6 @@ export const FEATURES = {
   /** Fil : l'empreinte floue de la séance (déjà calculée pour le fil de découverte) s'affiche à la place du cadre gris
    *  pendant que la photo ou la vidéo arrive. À `false` : le cadre gris et l'icône de lecture d'avant. */
   feedPlaceholders: true,
-} as const;
-
-/** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
-export const DISCOVER_MAX_FRIENDS = 5;
 
   // ---- Navigation fluide (30/11/2026, suite de l'audit). À `false` : l'ancienne navigation, telle quelle.
   /** Les écrans qui sont derrière restent montés au lieu d'être démontés puis reconstruits.
@@ -123,3 +128,7 @@ export const DISCOVER_MAX_FRIENDS = 5;
    *     l'ouverture : elles ne poussent plus les posts vers le bas en arrivant.
    *  Vérifié au simulateur iPhone. PAS ENCORE TESTÉ SUR ANDROID. Le code : src/components/Layers.tsx et Main.tsx. */
   smoothNav: true,
+} as const;
+
+/** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
+export const DISCOVER_MAX_FRIENDS = 5;
