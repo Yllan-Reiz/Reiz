@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from './texts.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, type PushMessage } from './push.ts';
 
 // Le moment Reiz (phase 29, 30/10/2026) : une notification par jour, qui s'adapte à chacun. Remplace le rappel de 19 h.
 //   jour d'entraînement (jours de ses objectifs) : vers son heure habituelle de post (médiane des 30 derniers jours,
@@ -31,6 +32,16 @@ import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from '.
 // Il faut le jeton de l'iPhone (live_activity_tokens). Apple affiche l'alerte de la carte, donc pas de notification
 // classique en double. Sans jeton, ou si Apple refuse : la notification classique, avec le même texte.
 // live-activity-tick ferme la carte dès qu'un post arrive, et à minuit.
+//
+// Audit du 30/11/2026 :
+//   les tables sont lues en entier, par pages (Supabase coupe à 1000 lignes) ; une lecture en échec : réponse 500,
+//     rien ne part, le passage suivant réessaie
+//   un objectif terminé ne compte plus dans les jours de rappel
+//   réserver d'abord, envoyer ensuite : sent_at est noté AVANT l'envoi, par un update qui rend les moments qu'il a pris.
+//     Si la fonction tombe en route, plus rien ne repart 5 minutes plus tard (avant : tout repartait, cartes comprises)
+//   la réponse d'Expo est lue : en cas d'échec le moment est libéré et réessayé pendant 30 minutes, puis abandonné
+//     (skipped 'push_failed') ; un jeton mort est effacé de users (skipped 'no_push')
+//   la pastille est comptée par la base, seulement pour ceux qui reçoivent quelque chose
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVICE_KEY')!);
 
@@ -40,6 +51,9 @@ const WINDOW_FROM = 9 * 60;
 const WINDOW_TO = 22 * 60;
 const DEFAULT_SESSION = 18 * 60;
 const JITTER = 30;
+// Un envoi raté est réessayé à chaque passage pendant 30 minutes après l'heure prévue. Heure prévue au plus tard à
+// 22 h : le dernier essai tombe avant 22 h 30, le début des heures calmes.
+const RETRY_MS = 30 * 60 * 1000;
 const BUNDLE_ID = 'com.yllan.reiz';
 /** Marque d'une carte « semaine » dans live_activity_runs.author_name (les cartes du duo y mettent le prénom de l'ami). */
 const WEEK_CARD = '#semaine';
@@ -145,50 +159,56 @@ Deno.serve(async (req) => {
   const since60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
 
-  const [usersRes, objRes, updRes, momRes, friendsRes, unreadRes, logRes, duelRes, cardRes] = await Promise.all([
-    supabase.from('users').select('id, full_name, push_token, language, timezone, notif_encouragement, created_at'),
-    supabase.from('objectives').select('id, user_id, emoji, title, current_value, target_value, unit, is_completed, training_days, per_week, starts_at, deadline, completed_at').order('created_at'),
-    supabase.from('updates').select('user_id, created_at, moment, objectives(visibility)').gte('created_at', since60),
-    supabase.from('moments').select('user_id, day, kind, at, sent_at').gte('day', new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10)),
-    supabase.from('friendships').select('requester_id, receiver_id').eq('status', 'accepted'),
-    supabase.from('notifications').select('recipient_id').is('read_at', null),
-    supabase.from('encouragement_log').select('user_id, ref').gte('sent_at', since14),
-    supabase.from('duo_challenges').select('challenger_id, opponent_id, starts_at, ends_at').eq('status', 'active'),
-    supabase.from('live_activity_tokens').select('user_id, token'),
-  ]);
-  if (momRes.error) return new Response(`moments: ${momRes.error.message}`, { status: 500 });
+  // Chaque table est lue en entier, par pages de 1000 (fetchAll). Une seule lecture en échec et on s'arrête là : avec
+  // une table vide à la place des posts ou des objectifs, on relancerait ceux qui ont déjà posté.
+  let users: any[], objRows: any[], updRows: any[], momRows: any[], friendRows: any[], logRows: any[], duelRows: any[], cardRows: any[];
+  try {
+    [users, objRows, updRows, momRows, friendRows, logRows, duelRows, cardRows] = await Promise.all([
+      fetchAll('users', (a, b) => supabase.from('users').select('id, full_name, push_token, language, timezone, notif_encouragement, created_at', { count: 'exact' }).order('id').range(a, b)),
+      fetchAll('objectives', (a, b) => supabase.from('objectives').select('id, user_id, emoji, title, current_value, target_value, unit, is_completed, training_days, per_week, starts_at, deadline, completed_at', { count: 'exact' }).order('created_at').order('id').range(a, b)),
+      fetchAll('updates', (a, b) => supabase.from('updates').select('user_id, created_at, moment, objectives(visibility)', { count: 'exact' }).gte('created_at', since60).order('created_at').order('id').range(a, b)),
+      fetchAll('moments', (a, b) => supabase.from('moments').select('user_id, day, kind, at, sent_at', { count: 'exact' }).gte('day', new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10)).order('day').order('user_id').range(a, b)),
+      fetchAll('friendships', (a, b) => supabase.from('friendships').select('requester_id, receiver_id', { count: 'exact' }).eq('status', 'accepted').order('id').range(a, b)),
+      fetchAll('encouragement_log', (a, b) => supabase.from('encouragement_log').select('user_id, ref', { count: 'exact' }).gte('sent_at', since14).order('id').range(a, b)),
+      fetchAll('duo_challenges', (a, b) => supabase.from('duo_challenges').select('challenger_id, opponent_id, starts_at, ends_at', { count: 'exact' }).eq('status', 'active').order('id').range(a, b)),
+      fetchAll('live_activity_tokens', (a, b) => supabase.from('live_activity_tokens').select('user_id, token', { count: 'exact' }).order('user_id').range(a, b)),
+    ]);
+  } catch (e) {
+    console.error('lecture impossible', e);
+    return new Response(`Lecture impossible, rien n'est parti. ${e instanceof Error ? e.message : e}`, { status: 500 });
+  }
 
-  const users = usersRes.data || [];
   const nameOf = new Map<string, string>(users.map((u: any) => [u.id, u.full_name]));
   // Jeton de la carte sur l'écran verrouillé, pour la jauge de fin de semaine (absent : notification classique).
-  const cardTokenOf = new Map<string, string>((cardRes.data || []).map((c: any) => [c.user_id, c.token]));
+  const cardTokenOf = new Map<string, string>(cardRows.map((c: any) => [c.user_id, c.token]));
   const tzOf = new Map<string, string | null>(users.map((u: any) => [u.id, u.timezone]));
   const plans = new Map<string, { every: boolean; days: Set<number> }>();
-  (objRes.data || []).forEach((o: any) => {
+  objRows.forEach((o: any) => {
+    // Un objectif terminé ne demande plus de séance : ses jours n'entrent plus dans le planning des rappels (avant,
+    // un rappel pouvait partir un jour de repos). Quelqu'un qui n'a QUE des objectifs terminés n'a plus de rappel.
+    if (o.is_completed) return;
     const p = plans.get(o.user_id) || { every: false, days: new Set<number>() };
     if (!o.training_days || o.training_days.length === 0 || o.training_days.length >= 7) p.every = true;
     else o.training_days.forEach((d: number) => p.days.add(d));
     plans.set(o.user_id, p);
   });
   const postsOf = new Map<string, Date[]>();
-  (updRes.data || []).forEach((u: any) => postsOf.set(u.user_id, [...(postsOf.get(u.user_id) || []), new Date(u.created_at)]));
+  updRows.forEach((u: any) => postsOf.set(u.user_id, [...(postsOf.get(u.user_id) || []), new Date(u.created_at)]));
   const objectivesOf = new Map<string, any[]>();
-  (objRes.data || []).forEach((o: any) => objectivesOf.set(o.user_id, [...(objectivesOf.get(o.user_id) || []), o]));
+  objRows.forEach((o: any) => objectivesOf.set(o.user_id, [...(objectivesOf.get(o.user_id) || []), o]));
   const refsOf = new Map<string, Set<string>>();
-  (logRes.data || []).forEach((l: any) => refsOf.set(l.user_id, (refsOf.get(l.user_id) || new Set<string>()).add(l.ref)));
+  logRows.forEach((l: any) => refsOf.set(l.user_id, (refsOf.get(l.user_id) || new Set<string>()).add(l.ref)));
   const moments = new Map<string, any>();
-  (momRes.data || []).forEach((m: any) => moments.set(`${m.user_id}|${m.day}`, m));
+  momRows.forEach((m: any) => moments.set(`${m.user_id}|${m.day}`, m));
   const friendsOf = new Map<string, string[]>();
-  (friendsRes.data || []).forEach((f: any) => {
+  friendRows.forEach((f: any) => {
     friendsOf.set(f.requester_id, [...(friendsOf.get(f.requester_id) || []), f.receiver_id]);
     friendsOf.set(f.receiver_id, [...(friendsOf.get(f.receiver_id) || []), f.requester_id]);
   });
-  const unread = new Map<string, number>();
-  (unreadRes.data || []).forEach((r: any) => unread.set(r.recipient_id, (unread.get(r.recipient_id) || 0) + 1));
   const postedToday = (uid: string, day: string) => (postsOf.get(uid) || []).some(d => local(tzOf.get(uid), d).day === day);
 
   // Score d'un duel : comme la base (duel_days), les jours de Paris avec un post visible, hors récup.
-  const scoreRows = updRes.data || [];
+  const scoreRows = updRows;
   const duelScore = (uid: string, from: number, to: number) => new Set(scoreRows
     .filter((r: any) => r.user_id === uid && r.moment !== 'recovery' && r.objectives?.visibility !== 'private')
     .map((r: any) => new Date(r.created_at))
@@ -314,7 +334,7 @@ Deno.serve(async (req) => {
   //     posts sur 30 jours (3 au moins), sinon 18 h. Le lundi à 7 h avant le travail, le samedi à 11 h.
   // Les posts « récup » (jour de repos) ne comptent ni pour les jours ni pour l'heure.
   const sessionsOf = new Map<string, Date[]>();
-  (updRes.data || []).forEach((r: any) => {
+  updRows.forEach((r: any) => {
     if (r.moment === 'recovery') return;
     sessionsOf.set(r.user_id, [...(sessionsOf.get(r.user_id) || []), new Date(r.created_at)]);
   });
@@ -395,10 +415,37 @@ Deno.serve(async (req) => {
     if (!m.sent_at && new Date(m.at).getTime() <= now.getTime()) due.push({ m, u, L });
   }
 
+  // Réserver d'abord, envoyer ensuite. Un update par jour local (un seul la plupart du temps) note sent_at sur les
+  // moments encore libres et rend ceux qu'il a pris : deux passages qui se chevauchent ne prennent jamais le même, et
+  // si la fonction tombe en route, rien ne repart 5 minutes plus tard.
+  let mine = due;
+  if (!dry) {
+    if (created.length > 0) {
+      const { error } = await supabase.from('moments').upsert(created, { onConflict: 'user_id,day', ignoreDuplicates: true });
+      if (error) console.error('moments tirés non écrits', error.message);
+    }
+    const reservedAt = new Date().toISOString();
+    const taken = new Set<string>();
+    for (const day of new Set(due.map(d => d.m.day as string))) {
+      const { data, error } = await supabase.from('moments').update({ sent_at: reservedAt })
+        .eq('day', day).in('user_id', due.filter(d => d.m.day === day).map(d => d.u.id)).is('sent_at', null).select('user_id, day');
+      if (error) { console.error('réservation impossible', error.message); continue; }
+      (data || []).forEach((r: any) => taken.add(`${r.user_id}|${r.day}`));
+    }
+    mine = due.filter(d => taken.has(`${d.u.id}|${d.m.day}`));
+  }
+
   const pushes: any[] = [];
   const logs: { user_id: string; kind: string; ref: string }[] = [];
   const done: { user_id: string; day: string; skipped: string | null }[] = [];
-  for (const { m, u, L } of due) {
+  const retry: { user_id: string; day: string }[] = [];
+  /** Un envoi raté : le moment est libéré pour le prochain passage pendant 30 minutes après l'heure prévue, puis abandonné. */
+  const failed = (user_id: string, day: string, at: string) => {
+    if (now.getTime() - new Date(at).getTime() < RETRY_MS) retry.push({ user_id, day });
+    else done.push({ user_id, day, skipped: 'push_failed' });
+  };
+  // Le try enveloppe chaque personne : une erreur pour l'une n'emporte pas les autres, son moment sera réessayé.
+  for (const { m, u, L } of mine) try {
     if (postedToday(u.id, L.day)) { done.push({ user_id: u.id, day: m.day, skipped: 'posted' }); continue; }
     const cardToken = cardTokenOf.get(u.id) || null;
     if (!u.push_token && !cardToken) { done.push({ user_id: u.id, day: m.day, skipped: 'no_push' }); continue; }
@@ -408,7 +455,7 @@ Deno.serve(async (req) => {
     const posted = (friendsOf.get(u.id) || []).filter(id => postedToday(id, L.day)).map(id => first(nameOf.get(id))).filter(Boolean);
     const social = posted.length === 0 ? '' : fill(posted.length > 1 ? t.momentFriends : t.momentFriendsOne, { names: names(lang, posted.slice(0, 2)) });
     const line = pick(session ? t.momentSession : t.momentRecovery, `${u.id}${m.day}`);
-    const duel = (duelRes.data || []).find((d: any) => d.challenger_id === u.id || d.opponent_id === u.id);
+    const duel = duelRows.find((d: any) => d.challenger_id === u.id || d.opponent_id === u.id);
     let duelText: { title: string; body: string } | null = null;
     if (duel) {
       const other = duel.challenger_id === u.id ? duel.opponent_id : duel.challenger_id;
@@ -428,7 +475,8 @@ Deno.serve(async (req) => {
     const atRisk = !duelText && session && wk.left > 0 && wk.left >= wk.daysLeft;
     const atStake = atRisk && wk.weeks >= 2;
     const enc = !duelText && !atRisk && session ? encouragementFor(u, L.day) : null;
-    if (enc) logs.push({ user_id: u.id, kind: enc.kind, ref: enc.ref });
+    // Le journal des encouragements n'est écrit que si la notification part vraiment (plus bas).
+    const encLog = enc ? { user_id: u.id as string, kind: enc.kind, ref: enc.ref } : null;
     const riskText = atRisk ? {
       // Une série d'au moins 2 semaines : c'est elle qu'on annonce en jeu.
       title: atStake ? fill(t.dailyStreakTitle, { n: wk.weeks }) : t.weekRiskTitle,
@@ -449,41 +497,55 @@ Deno.serve(async (req) => {
     });
     const kind = duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
     if (dry) pushes.push({ _who: u.full_name, _kind: `${kind}, ${wantsCard ? 'carte' : u.push_token ? 'notification' : 'rien'}, reste ${wk.left}`, title, body });
-    // Carte acceptée par Apple : son alerte suffit. Sans jeton classique et sans carte : rien à envoyer.
-    else if (carded || !u.push_token) { /* rien de plus */ }
+    // Carte acceptée par Apple : son alerte suffit, le moment est réglé. Sans jeton classique et sans carte : rien à envoyer.
+    else if (carded) { if (encLog) logs.push(encLog); done.push({ user_id: u.id, day: m.day, skipped: null }); }
+    else if (!u.push_token) done.push({ user_id: u.id, day: m.day, skipped: 'no_push' });
+    // Notification classique : réglée plus bas, selon la réponse d'Expo.
     else pushes.push({
       to: u.push_token,
       title,
       body,
       sound: 'default',
-      badge: (unread.get(u.id) || 0) + 1,
       // Taper la notification ouvre directement la publication, en mode moment.
       data: { type: 'moment', kind: m.kind, ...(enc ? { objective_id: enc.objectiveId } : {}) },
       _who: u.full_name,
       _kind: kind,
+      _user: u.id, _day: m.day, _at: m.at, _enc: encLog,
     });
-    done.push({ user_id: u.id, day: m.day, skipped: !carded && !u.push_token ? 'no_push' : null });
+  } catch (e) {
+    console.error('moment en erreur', u.id, e);
+    failed(u.id, m.day, m.at);
   }
 
   if (dry) {
-    const soon = created.concat((momRes.data || []).filter((x: any) => !x.sent_at))
+    const soon = created.concat(momRows.filter((x: any) => !x.sent_at))
       .map((x: any) => ({ user: nameOf.get(x.user_id), kind: x.kind, at: new Date(x.at).toLocaleString('fr-FR', { timeZone: local(tzOf.get(x.user_id)).zone }), why: whyOf.get(x.user_id) }));
     // Le rythme de chacun, même ceux qui n'ont pas de moment aujourd'hui (jour de repos appris).
     const rhythm = users.filter((u: any) => plans.has(u.id)).map((u: any) => ({ user: u.full_name, days: rhythmOf(u, plans.get(u.id)!).why }));
     return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon, rhythm }, null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
-  if (created.length > 0) await supabase.from('moments').upsert(created, { onConflict: 'user_id,day', ignoreDuplicates: true });
-  for (let i = 0; i < pushes.length; i += 100) {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(pushes.slice(i, i + 100).map(({ _who, _kind, ...p }) => p)),
-    });
-  }
-  if (logs.length > 0) await supabase.from('encouragement_log').insert(logs);
-  const sentAt = new Date().toISOString();
+  // Envoi des notifications classiques (sendExpo ne lève jamais d'erreur), puis chaque moment est réglé selon la
+  // réponse d'Expo. La pastille : les non lues de chacun, plus celle-ci (le moment n'est pas une ligne de l'Activité).
+  const badge = await unreadCounts(supabase, pushes.map(p => p._user));
+  const results = await sendExpo(pushes.map((p): PushMessage => ({ to: p.to, title: p.title, body: p.body, sound: p.sound, badge: (badge.get(p._user) || 0) + 1, data: p.data })));
+  const dead: string[] = [];
+  let sent = 0;
+  pushes.forEach((p, i) => {
+    const r = results[i];
+    if (r?.ok) { sent++; if (p._enc) logs.push(p._enc); done.push({ user_id: p._user, day: p._day, skipped: null }); }
+    // Jeton mort : effacé plus bas, le moment est écarté comme pour quelqu'un sans notifications.
+    else if (r?.dead) { dead.push(p.to); done.push({ user_id: p._user, day: p._day, skipped: 'no_push' }); }
+    // Échec passager (Expo en panne, réseau).
+    else failed(p._user, p._day, p._at);
+  });
+  await forgetDeadTokens(supabase, dead);
+  const wrote = (what: string, res: { error: { message: string } | null }) => { if (res.error) console.error(what, res.error.message); };
+  if (logs.length > 0) wrote('journal des encouragements', await supabase.from('encouragement_log').insert(logs));
+  // sent_at est déjà noté (réservation) : il reste la raison de ceux qui ont été écartés, et à libérer les échecs.
   for (const d of done) {
-    await supabase.from('moments').update({ sent_at: sentAt, skipped: d.skipped }).eq('user_id', d.user_id).eq('day', d.day);
+    if (d.skipped) wrote('moment écarté', await supabase.from('moments').update({ skipped: d.skipped }).eq('user_id', d.user_id).eq('day', d.day));
   }
-  return new Response(`Moments: ${created.length} tirés, ${pushes.length} envoyés, ${done.length - pushes.length} écartés`);
+  for (const r of retry) wrote('moment non libéré', await supabase.from('moments').update({ sent_at: null }).eq('user_id', r.user_id).eq('day', r.day));
+  const skipped = done.filter(d => d.skipped).length;
+  return new Response(`Moments : ${created.length} tirés, ${sent} notifications et ${done.length - skipped - sent} cartes envoyées, ${skipped} écartés, ${retry.length} à réessayer`);
 });

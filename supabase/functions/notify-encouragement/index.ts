@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, names } from './texts.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
 
 // Les messages du matin (10 h 30 à Paris), une seule notification par personne et par passage :
 //   friend : une demande d'ami attend depuis plus de 2 jours (une relance par demande)
@@ -11,6 +12,10 @@ import { T, asLang, fill, names } from './texts.ts';
 // des deux côtés pour « cheer » ; jamais entre comptes bloqués, jamais pour un ami sans objectif visible.
 //
 // Test sans rien envoyer : ajouter ?dry=1 à l'URL. Pour cibler une seule personne : ?only=pseudo.
+//
+// Audit du 30/11/2026 : les tables sont lues en entier, par pages (Supabase coupe à 1000 lignes), et une lecture en
+// échec répond 500 sans rien envoyer. La réponse d'Expo est lue : seuls les messages vraiment partis sont notés dans
+// encouragement_log (un échec sera donc retenté au passage suivant), un jeton mort est effacé de users.
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -41,37 +46,39 @@ Deno.serve(async (req) => {
   const since60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
 
-  const [usersRes, objRes, updRes, logRes, friendsRes, unreadRes, waitRes, namesRes, closeRes, blocksRes] = await Promise.all([
-    supabase.from('users').select('id, full_name, username, push_token, notif_encouragement, language').not('push_token', 'is', null),
-    supabase.from('objectives').select('user_id, visibility, training_days'),
-    supabase.from('updates').select('user_id, created_at').gte('created_at', since60),
-    supabase.from('encouragement_log').select('user_id, kind, ref, sent_at').gte('sent_at', since14),
-    supabase.from('friendships').select('requester_id, receiver_id').eq('status', 'accepted'),
-    // Pour la pastille de l'icône : les notifications non lues de chacun.
-    supabase.from('notifications').select('recipient_id').is('read_at', null),
-    // Demandes d'ami sans réponse depuis 2 à 30 jours.
-    supabase.from('friendships').select('id, requester_id, receiver_id, created_at').eq('status', 'pending')
-      .lt('created_at', new Date(now.getTime() - 2 * DAY).toISOString()).gt('created_at', new Date(now.getTime() - 30 * DAY).toISOString())
-      .order('created_at'),
-    // Le prénom de celui qui demande, même sans notifications de son côté.
-    supabase.from('users').select('id, full_name, notif_encouragement'),
-    supabase.from('close_friends').select('owner_id, friend_id'),
-    supabase.from('blocks').select('blocker_id, blocked_id'),
-  ]);
-  const unread = new Map<string, number>();
-  (unreadRes.data || []).forEach((r: any) => unread.set(r.recipient_id, (unread.get(r.recipient_id) || 0) + 1));
+  // Chaque table est lue en entier, par pages de 1000 (fetchAll). Une seule lecture en échec et on s'arrête là : avec
+  // un journal vide, par exemple, les relances déjà envoyées repartiraient.
+  let pushUsers: any[], objRows: any[], updRows: any[], logRows: any[], friendRows: any[], waitRows: any[], allUsers: any[], closeRows: any[], blockRows: any[];
+  try {
+    [pushUsers, objRows, updRows, logRows, friendRows, waitRows, allUsers, closeRows, blockRows] = await Promise.all([
+      fetchAll('users', (a, b) => supabase.from('users').select('id, full_name, username, push_token, notif_encouragement, language', { count: 'exact' }).not('push_token', 'is', null).order('id').range(a, b)),
+      fetchAll('objectives', (a, b) => supabase.from('objectives').select('user_id, visibility, training_days', { count: 'exact' }).order('id').range(a, b)),
+      fetchAll('updates', (a, b) => supabase.from('updates').select('user_id, created_at', { count: 'exact' }).gte('created_at', since60).order('created_at').order('id').range(a, b)),
+      fetchAll('encouragement_log', (a, b) => supabase.from('encouragement_log').select('user_id, kind, ref, sent_at', { count: 'exact' }).gte('sent_at', since14).order('id').range(a, b)),
+      fetchAll('friendships', (a, b) => supabase.from('friendships').select('requester_id, receiver_id', { count: 'exact' }).eq('status', 'accepted').order('id').range(a, b)),
+      // Demandes d'ami sans réponse depuis 2 à 30 jours.
+      fetchAll('demandes en attente', (a, b) => supabase.from('friendships').select('id, requester_id, receiver_id, created_at', { count: 'exact' }).eq('status', 'pending')
+        .lt('created_at', new Date(now.getTime() - 2 * DAY).toISOString()).gt('created_at', new Date(now.getTime() - 30 * DAY).toISOString())
+        .order('created_at').order('id').range(a, b)),
+      // Le prénom de celui qui demande, même sans notifications de son côté.
+      fetchAll('prénoms', (a, b) => supabase.from('users').select('id, full_name, notif_encouragement', { count: 'exact' }).order('id').range(a, b)),
+      fetchAll('close_friends', (a, b) => supabase.from('close_friends').select('owner_id, friend_id', { count: 'exact' }).order('owner_id').order('friend_id').range(a, b)),
+      fetchAll('blocks', (a, b) => supabase.from('blocks').select('blocker_id, blocked_id', { count: 'exact' }).order('blocker_id').order('blocked_id').range(a, b)),
+    ]);
+  } catch (e) {
+    console.error('lecture impossible', e);
+    return new Response(`Lecture impossible, rien n'est parti. ${e instanceof Error ? e.message : e}`, { status: 500 });
+  }
 
-  const objRows: any[] = objRes.data || [];
-
-  const users = (usersRes.data || []).filter(u => u.notif_encouragement !== false && (!only || u.username === only));
-  const nameOf = new Map((usersRes.data || []).map(u => [u.id, u.full_name as string]));
-  const anyName = new Map<string, string>((namesRes.data || []).map((u: any) => [u.id, u.full_name]));
+  const users = pushUsers.filter(u => u.notif_encouragement !== false && (!only || u.username === only));
+  const nameOf = new Map(pushUsers.map(u => [u.id, u.full_name as string]));
+  const anyName = new Map<string, string>(allUsers.map((u: any) => [u.id, u.full_name]));
   const waitingOf = new Map<string, { id: string; requester_id: string }[]>();
-  (waitRes.data || []).forEach((f: any) => waitingOf.set(f.receiver_id, [...(waitingOf.get(f.receiver_id) || []), f]));
+  waitRows.forEach((f: any) => waitingOf.set(f.receiver_id, [...(waitingOf.get(f.receiver_id) || []), f]));
 
   // Jours Paris où chacun a posté (60 derniers jours).
   const postDays = new Map<string, Set<string>>();
-  (updRes.data || []).forEach(r => {
+  updRows.forEach(r => {
     const set = postDays.get(r.user_id) || new Set<string>();
     set.add(parisDay(new Date(r.created_at)));
     postDays.set(r.user_id, set);
@@ -79,9 +86,9 @@ Deno.serve(async (req) => {
   const objectivesOf = new Map<string, any[]>();
   objRows.forEach(o => objectivesOf.set(o.user_id, [...(objectivesOf.get(o.user_id) || []), o]));
   const logsOf = new Map<string, { kind: string; ref: string | null; sent_at: string }[]>();
-  (logRes.data || []).forEach(l => logsOf.set(l.user_id, [...(logsOf.get(l.user_id) || []), l]));
+  logRows.forEach(l => logsOf.set(l.user_id, [...(logsOf.get(l.user_id) || []), l]));
   const friendsOf = new Map<string, string[]>();
-  (friendsRes.data || []).forEach(f => {
+  friendRows.forEach(f => {
     friendsOf.set(f.requester_id, [...(friendsOf.get(f.requester_id) || []), f.receiver_id]);
     friendsOf.set(f.receiver_id, [...(friendsOf.get(f.receiver_id) || []), f.requester_id]);
   });
@@ -114,9 +121,9 @@ Deno.serve(async (req) => {
   const notified = new Set(msgs.map(m => m.userId));
   const byId = new Map<string, any>(users.map((u: any) => [u.id, u]));
   const scheduledOn = (o: any, d: number) => !o.training_days || o.training_days.length === 0 || o.training_days.length >= 7 || o.training_days.includes(d);
-  const closeOf = new Set((closeRes.data || []).map((c: any) => `${c.owner_id}|${c.friend_id}`));
-  const blocked = new Set((blocksRes.data || []).flatMap((b: any) => [`${b.blocker_id}|${b.blocked_id}`, `${b.blocked_id}|${b.blocker_id}`]));
-  for (const person of namesRes.data || []) {
+  const closeOf = new Set(closeRows.map((c: any) => `${c.owner_id}|${c.friend_id}`));
+  const blocked = new Set(blockRows.flatMap((b: any) => [`${b.blocker_id}|${b.blocked_id}`, `${b.blocked_id}|${b.blocker_id}`]));
+  for (const person of allUsers) {
     if (person.notif_encouragement === false) continue;
     const objectives = objectivesOf.get(person.id) || [];
     if (!objectives.some((o: any) => o.visibility !== 'private')) continue;
@@ -151,16 +158,18 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(msgs.map(m => ({ user: nameOf.get(m.userId), kind: m.kind, ref: m.ref, title: m.title, body: m.body })), null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
 
-  for (let i = 0; i < msgs.length; i += 100) {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      // Une relance de demande d'ami ouvre l'onglet Amis ; un ami à l'arrêt, l'Activité et son bouton « Relancer ».
-      body: JSON.stringify(msgs.slice(i, i + 100).map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.userId) || 0) + 1, data: { type: m.kind === 'friend' ? 'friend_request' : 'activity' } }))),
-    });
+  // Pour la pastille de l'icône : les notifications non lues de ceux qui reçoivent un message, plus celui-ci.
+  const unread = await unreadCounts(supabase, msgs.map(m => m.userId));
+  // Une relance de demande d'ami ouvre l'onglet Amis ; un ami à l'arrêt, l'Activité et son bouton « Relancer ».
+  const results = await sendExpo(msgs.map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.userId) || 0) + 1, data: { type: m.kind === 'friend' ? 'friend_request' : 'activity' } })));
+  // Seuls les messages vraiment partis sont notés : un échec (Expo en panne) sera retenté au passage suivant, tant que
+  // la situation est la même. Un jeton mort est effacé : la personne sort de la liste jusqu'à ce que l'app en range un neuf.
+  const sent = msgs.filter((_, i) => results[i]?.ok);
+  await forgetDeadTokens(supabase, msgs.filter((_, i) => results[i]?.dead).map(m => m.to));
+  if (sent.length > 0) {
+    const { error } = await supabase.from('encouragement_log').insert(sent.flatMap(m => [m.ref, ...(m.also || [])].map(ref => ({ user_id: m.userId, kind: m.kind, ref }))));
+    if (error) console.error('journal des encouragements', error.message);
   }
-  if (msgs.length > 0) {
-    await supabase.from('encouragement_log').insert(msgs.flatMap(m => [m.ref, ...(m.also || [])].map(ref => ({ user_id: m.userId, kind: m.kind, ref }))));
-  }
-  return new Response(`Encouraged ${msgs.length} users`);
+  const lost = msgs.length - sent.length;
+  return new Response(`Encouraged ${sent.length} users${lost > 0 ? `, ${lost} non partis` : ''}`);
 });

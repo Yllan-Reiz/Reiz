@@ -12,6 +12,11 @@ import { T, asLang, fill } from './texts.ts';
 // dès que la personne a posté.
 //
 // Test sans rien envoyer : ?dry=1.
+//
+// Audit du 30/11/2026 : on ne note que ce qu'Apple a accepté. Une fermeture refusée (Apple en panne, trop d'appels)
+// garde sa ligne et repart au passage suivant, jusqu'à 30 minutes après l'heure prévue ; avant, la ligne était
+// supprimée quand même et la carte restait affichée sans que plus rien ne la ferme. Une mise à jour de couleur refusée
+// repart elle aussi au passage suivant. Un appel qui échoue (réseau) n'arrête plus le traitement des autres cartes.
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVICE_KEY')!);
 const BUNDLE_ID = 'com.yllan.reiz';
@@ -100,28 +105,43 @@ Deno.serve(async (req) => {
     if (phase === 'fin') aps['dismissal-date'] = Math.floor(now / 1000);
     if (!week && phase === 'orange') aps.alert = { title: fill(t.cardOrangeTitle, { who }), body: t.cardOrangeBody, sound: 'default' };
     if (!week && phase === 'rouge') aps.alert = { title: fill(t.cardRedTitle, { who }), body: t.cardRedBody, sound: 'default' };
-    report.push({ update: r.update_id, phase });
-    if (dry) continue;
+    if (dry) { report.push({ update: r.update_id, phase }); continue; }
 
-    const res = await fetch(`https://api.push.apple.com/3/device/${r.update_token}`, {
-      method: 'POST',
-      headers: {
-        authorization: `bearer ${jwt}`,
-        'apns-topic': `${BUNDLE_ID}.push-type.liveactivity`,
-        'apns-push-type': 'liveactivity',
-        'apns-priority': phase === 'vert' ? '5' : '10',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({ aps }),
-    });
-    const reason = res.ok ? null : (await res.json().catch(() => ({})))?.reason || res.status;
+    // Un appel qui échoue (réseau, Apple injoignable) ne doit pas arrêter les autres cartes : il compte comme un refus.
+    let res: Response | null = null;
+    try {
+      res = await fetch(`https://api.push.apple.com/3/device/${r.update_token}`, {
+        method: 'POST',
+        headers: {
+          authorization: `bearer ${jwt}`,
+          'apns-topic': `${BUNDLE_ID}.push-type.liveactivity`,
+          'apns-push-type': 'liveactivity',
+          'apns-priority': phase === 'vert' ? '5' : '10',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ aps }),
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (e) {
+      console.error('Apple injoignable', e);
+    }
+    const accepted = !!res?.ok;
+    const reason = accepted ? null : !res ? 'réseau' : (await res.json().catch(() => ({})))?.reason || res.status;
     if (reason) console.error('mise à jour de carte refusée', reason);
-    // Fin du duo, ou carte disparue (fermée, app supprimée) : on oublie cette carte.
-    if (phase === 'fin' || res.status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') {
+    report.push({ update: r.update_id, phase, ok: accepted });
+    // Carte disparue (fermée, app supprimée) : on l'oublie.
+    const gone = res?.status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered';
+    // Fin : la ligne n'est supprimée que si Apple a bien fermé la carte. Refusée, elle reste et le passage suivant
+    // réessaie, jusqu'à 30 minutes après l'heure prévue : au-delà on renonce, iOS a déjà grisé la carte.
+    const givenUp = phase === 'fin' && now - deadline > 30 * MIN;
+    if (gone || (phase === 'fin' && (accepted || givenUp))) {
       await supabase.from('live_activity_runs').delete().eq('update_id', r.update_id).eq('user_id', r.user_id);
-    } else {
+    } else if (accepted) {
       await supabase.from('live_activity_runs').update({ phase }).eq('update_id', r.update_id).eq('user_id', r.user_id);
     }
+    // Sinon (refus passager) : rien n'est noté, la même mise à jour repartira au passage suivant.
   }
-  return new Response(dry ? JSON.stringify(report, null, 2) : `Cartes mises à jour : ${report.length}`);
+  if (dry) return new Response(JSON.stringify(report, null, 2));
+  const refused = report.filter((x: any) => !x.ok).length;
+  return new Response(`Cartes mises à jour : ${report.length - refused}${refused > 0 ? `, ${refused} refusées` : ''}`);
 });

@@ -29,14 +29,30 @@ Deno.serve(async (req) => {
   await admin.from('blocks').delete().or(`blocker_id.eq.${uid},blocked_id.eq.${uid}`);
   await admin.from('users').delete().eq('id', uid);
 
-  // 2. Fichiers (photos de posts + avatar)
+  // 2. Fichiers (photos et vidéos des posts + avatar)
+  // list() ne rend que 100 noms à la fois : avant l'audit du 30/11/2026, seuls les 100 premiers fichiers étaient
+  // effacés. On lit toutes les pages d'abord (effacer pendant la lecture décalerait les pages et en sauterait),
+  // puis on efface par lots.
   try {
-    const { data: files } = await admin.storage.from('updates').list(uid);
-    if (files && files.length > 0) {
-      await admin.storage.from('updates').remove(files.map((f) => `${uid}/${f.name}`));
+    const bucket = admin.storage.from('updates');
+    const PAGE = 100;
+    const names: string[] = [];
+    // 500 pages = 50 000 fichiers : un garde-fou contre une boucle sans fin, très au-dessus d'un vrai compte.
+    for (let page = 0; page < 500; page++) {
+      const { data: files, error } = await bucket.list(uid, { limit: PAGE, offset: page * PAGE, sortBy: { column: 'name', order: 'asc' } });
+      if (error) throw error;
+      if (!files || files.length === 0) break;
+      names.push(...files.map((f) => f.name));
     }
-    await admin.storage.from('updates').remove([`avatars/${uid}.jpg`]);
-  } catch (_) { /* les fichiers orphelins ne bloquent pas la suppression du compte */ }
+    for (let i = 0; i < names.length; i += PAGE) {
+      const { error } = await bucket.remove(names.slice(i, i + PAGE).map((name) => `${uid}/${name}`));
+      if (error) console.error('fichiers non effacés', error.message);
+    }
+    await bucket.remove([`avatars/${uid}.jpg`]);
+  } catch (e) {
+    // Les fichiers orphelins ne bloquent pas la suppression du compte.
+    console.error('fichiers du compte', e);
+  }
 
   // 3. Compte d'authentification
   const { error: delErr } = await admin.auth.admin.deleteUser(uid);

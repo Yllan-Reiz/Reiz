@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill } from './texts.ts';
+import { sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
 
 // Rappels d'un duo, façon BeReal : quand un ami t'a identifié dans sa séance, tu as 1 heure pour poster la tienne.
 // Deux rappels, si tu n'as pas encore posté :
@@ -9,6 +10,10 @@ import { T, asLang, fill } from './texts.ts';
 // Un rappel n'existe que s'il y avait un « duo_tag » : donc jamais pour un objectif privé, jamais pour un ami bloqué.
 //
 // Test sans rien envoyer : ?dry=1. Pour rejouer un instant passé : ?at=2026-10-21T10:30:00Z (avec dry=1).
+//
+// Audit du 30/11/2026 : une lecture en échec répond 500 sans rien envoyer (avant, un journal illisible faisait
+// repartir tous les rappels). La réponse d'Expo est lue : un rappel n'est noté que s'il est vraiment parti, un échec
+// est retenté au passage suivant tant que sa fenêtre de 10 minutes est ouverte, un jeton mort est effacé de users.
 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVICE_KEY')!);
 
@@ -29,22 +34,31 @@ Deno.serve(async (req) => {
 
   // Posts avec des amis identifiés, publiés dans la dernière heure.
   const since = new Date(now.getTime() - WINDOW_MIN * MIN).toISOString();
-  const { data: posts } = await supabase
+  // Une lecture en échec : on s'arrête là, le passage suivant (5 minutes) réessaie.
+  const unreadable = (what: string, error: { message: string }) => {
+    console.error('lecture impossible', what, error.message);
+    return new Response(`Lecture impossible (${what}), rien n'est parti. ${error.message}`, { status: 500 });
+  };
+  const { data: posts, error: postsErr } = await supabase
     .from('updates')
     .select('id, user_id, created_at, with_user_ids')
     .gte('created_at', since).lte('created_at', now.toISOString())
     .not('with_user_ids', 'eq', '{}');
+  if (postsErr) return unreadable('updates', postsErr);
   if (!posts || posts.length === 0) return new Response(dry ? '[]' : 'Aucun duo en cours');
 
   // Seulement ceux qui ont reçu la notification « duo_tag » (objectif non privé, pas de blocage).
   const ids = posts.map(p => p.id);
-  const { data: tags } = await supabase.from('notifications').select('recipient_id, update_id').eq('type', 'duo_tag').in('update_id', ids);
+  const { data: tags, error: tagsErr } = await supabase.from('notifications').select('recipient_id, update_id').eq('type', 'duo_tag').in('update_id', ids);
+  if (tagsErr) return unreadable('notifications', tagsErr);
   const tagged = new Set((tags || []).map(t => `${t.update_id}:${t.recipient_id}`));
 
-  const { data: logs } = await supabase.from('duo_reminders').select('update_id, user_id, stage').in('update_id', ids);
+  const { data: logs, error: logsErr } = await supabase.from('duo_reminders').select('update_id, user_id, stage').in('update_id', ids);
+  if (logsErr) return unreadable('duo_reminders', logsErr);
   const done = new Set((logs || []).map(l => `${l.update_id}:${l.user_id}:${l.stage}`));
   // Carte du duo en cours sur son iPhone (Activité en direct avec jeton) : c'est elle qui rappelle, en changeant de couleur.
-  const { data: cards } = await supabase.from('live_activity_runs').select('update_id, user_id').in('update_id', ids).not('update_token', 'is', null);
+  const { data: cards, error: cardsErr } = await supabase.from('live_activity_runs').select('update_id, user_id').in('update_id', ids).not('update_token', 'is', null);
+  if (cardsErr) return unreadable('live_activity_runs', cardsErr);
   const withCard = new Set((cards || []).map(c => `${c.update_id}:${c.user_id}`));
 
   type Todo = { postId: string; authorId: string; userId: string; stage: number };
@@ -58,8 +72,10 @@ Deno.serve(async (req) => {
       // Déjà validé ? Il a posté, en identifiant l'auteur, à moins d'une heure de ce post.
       const lo = new Date(new Date(p.created_at).getTime() - WINDOW_MIN * MIN).toISOString();
       const hi = new Date(new Date(p.created_at).getTime() + WINDOW_MIN * MIN).toISOString();
-      const { count } = await supabase.from('updates').select('id', { count: 'exact', head: true })
+      const { count, error: answeredErr } = await supabase.from('updates').select('id', { count: 'exact', head: true })
         .eq('user_id', uid).contains('with_user_ids', [p.user_id]).gte('created_at', lo).lte('created_at', hi);
+      // Impossible de savoir s'il a déjà posté : pas de rappel maintenant, le passage suivant reposera la question.
+      if (answeredErr) { console.error('duo déjà validé ?', answeredErr.message); continue; }
       if ((count || 0) > 0) continue;
       todo.push({ postId: p.id, authorId: p.user_id, userId: uid, stage: st.stage });
     }
@@ -67,11 +83,9 @@ Deno.serve(async (req) => {
   if (todo.length === 0) return new Response(dry ? '[]' : 'Rien à rappeler');
 
   const people = [...new Set(todo.flatMap(t => [t.authorId, t.userId]))];
-  const { data: users } = await supabase.from('users').select('id, full_name, push_token, language').in('id', people);
+  const { data: users, error: usersErr } = await supabase.from('users').select('id, full_name, push_token, language').in('id', people);
+  if (usersErr) return unreadable('users', usersErr);
   const byId = new Map((users || []).map(u => [u.id, u]));
-  const { data: unreadRows } = await supabase.from('notifications').select('recipient_id').is('read_at', null).in('recipient_id', todo.map(t => t.userId));
-  const unread = new Map<string, number>();
-  (unreadRows || []).forEach((r: any) => unread.set(r.recipient_id, (unread.get(r.recipient_id) || 0) + 1));
 
   const msgs = todo.map(t => {
     // Dans la langue de celui qui reçoit le rappel.
@@ -91,13 +105,17 @@ Deno.serve(async (req) => {
   }
 
   const sendable = msgs.filter(m => !!m.to);
-  for (let i = 0; i < sendable.length; i += 100) {
-    await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sendable.slice(i, i + 100).map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.t.userId) || 0) + 1, data: { type: 'activity' } }))),
-    });
+  // Pour la pastille de l'icône : les notifications non lues de chacun, plus ce rappel.
+  const unread = await unreadCounts(supabase, sendable.map(m => m.t.userId));
+  const results = await sendExpo(sendable.map(m => ({ to: m.to!, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.t.userId) || 0) + 1, data: { type: 'activity' } })));
+  await forgetDeadTokens(supabase, sendable.filter((_, i) => results[i]?.dead).map(m => m.to!));
+  // Notés comme faits : les rappels vraiment partis, et ceux qu'il est inutile de réessayer (pas de jeton, jeton mort).
+  // Un échec passager (Expo en panne) n'est pas noté : le passage suivant réessaie, tant que la fenêtre est ouverte.
+  const lost = new Set(sendable.filter((_, i) => !results[i]?.ok && !results[i]?.dead));
+  const settled = msgs.filter(m => !lost.has(m));
+  if (settled.length > 0) {
+    const { error } = await supabase.from('duo_reminders').upsert(settled.map(m => ({ update_id: m.t.postId, user_id: m.t.userId, stage: m.t.stage })), { onConflict: 'update_id,user_id,stage', ignoreDuplicates: true });
+    if (error) console.error('rappels non notés', error.message);
   }
-  // On note aussi ceux sans jeton : inutile de les réessayer toutes les 5 minutes.
-  if (msgs.length > 0) await supabase.from('duo_reminders').upsert(msgs.map(m => ({ update_id: m.t.postId, user_id: m.t.userId, stage: m.t.stage })), { onConflict: 'update_id,user_id,stage', ignoreDuplicates: true });
-  return new Response(`Rappels envoyés : ${sendable.length}`);
+  return new Response(`Rappels envoyés : ${results.filter(r => r.ok).length}${lost.size > 0 ? `, ${lost.size} à réessayer` : ''}`);
 });

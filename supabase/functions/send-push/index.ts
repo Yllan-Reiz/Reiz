@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, num, unit, locale, isDefaultPlace, duelResult, type Lang } from './texts.ts';
+import { sendExpo, forgetDeadTokens } from './push.ts';
 
 // Point d'envoi unique des notifications push.
 // Chaque événement social (réaction, commentaire, post d'un ami...) est d'abord
@@ -7,6 +8,9 @@ import { T, asLang, fill, num, unit, locale, isDefaultPlace, duelResult, type La
 // table appelle ensuite cette fonction, qui rédige le texte et envoie le push.
 // L'anti-doublon est fait en base (dedupe_key unique) : liker, enlever puis
 // reliker le même post ne crée pas de nouvelle ligne, donc pas de nouveau push.
+//
+// Audit du 30/11/2026 : la réponse d'Expo est lue. Notification vraiment partie : la ligne reçoit pushed_at
+// (colonne de la phase 44). Jeton mort : il est effacé de users. Autre refus : réponse 502, rien n'est noté.
 
 const supabase = createClient(
   Deno.env.get('SUPABASE_URL')!,
@@ -21,12 +25,14 @@ const THROTTLE_MIN = 10;
 // moyenne, un record à 36, 1 sur 5 la nuit, près d'un « X a posté » sur 3 moins d'une heure après le précédent).
 // La ligne reste toujours dans l'Activité et compte dans la pastille : seule la sonnerie est retenue.
 //   heures calmes  22 h 30 à 7 h 30 à l'heure de celui qui reçoit (users.timezone), sauf le duo (une heure pour poster)
-//   regroupement   un post d'ami moins de 45 min après un autre ne sonne pas ; le suivant dit « et 2 autres posts »
+//   regroupement   un post d'ami moins de 45 min après un autre QUI A SONNÉ ne sonne pas ; le suivant dit « et 2 autres posts »
 //   plafond        au-delà de 8 notifications dans sa journée, posts d'amis, réactions et « à la salle » ne sonnent plus
 //                  (commentaires, réponses, demandes d'ami, défis et duos sonnent toujours)
 const QUIET_FROM = 22 * 60 + 30;
 const QUIET_TO = 7 * 60 + 30;
 const FRIEND_POST_GAP_MIN = 45;
+// Deux amis qui postent presque en même temps : le premier n'a pas encore fini de sonner quand le second arrive.
+const FRIEND_POST_RACE_SEC = 10;
 const DAILY_CAP = 8;
 const CAPPED_TYPES = ['friend_post', 'reaction', 'comment_like', 'at_gym', 'tag_endorse', 'friend_accept'];
 
@@ -227,10 +233,21 @@ Deno.serve(async (req) => {
   if ((n.type !== 'duo_tag' || duoAnswered) && (clock.minutes >= QUIET_FROM || clock.minutes < QUIET_TO)) return new Response('quiet');
   let morePosts = 0;
   if (n.type === 'friend_post') {
-    const gapSince = new Date(new Date(n.created_at).getTime() - FRIEND_POST_GAP_MIN * 60 * 1000).toISOString();
+    // Regroupement : on compare au dernier post d'ami qui a VRAIMENT sonné (notifications.pushed_at, phase 44).
+    // Avant, toute ligne friend_post des 45 dernières minutes comptait, sonnée ou non : la fenêtre glissait de post
+    // silencieux en post silencieux, et sur cinq posts espacés de 35 minutes seul le premier sonnait.
+    const at = new Date(n.created_at).getTime();
+    const rang = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+      .eq('recipient_id', n.recipient_id).eq('type', 'friend_post').neq('id', n.id)
+      .gte('pushed_at', new Date(at - FRIEND_POST_GAP_MIN * 60 * 1000).toISOString());
+    // Et un post arrivé dans les 10 secondes d'avant (deux amis en même temps : le premier est encore en train de
+    // sonner). Si la colonne pushed_at n'existe pas encore (phase 44 pas appliquée), on retombe sur l'ancienne règle.
+    if (rang.error) console.error('pushed_at illisible, ancienne règle de regroupement', rang.error.message);
+    const justBefore = rang.error ? FRIEND_POST_GAP_MIN * 60 * 1000 : FRIEND_POST_RACE_SEC * 1000;
     const { count: recentPosts } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
-      .eq('recipient_id', n.recipient_id).eq('type', 'friend_post').lt('created_at', n.created_at).gte('created_at', gapSince);
-    if ((recentPosts || 0) > 0) return new Response('grouped');
+      .eq('recipient_id', n.recipient_id).eq('type', 'friend_post').lt('created_at', n.created_at)
+      .gte('created_at', new Date(at - justBefore).toISOString());
+    if ((rang.count || 0) > 0 || (recentPosts || 0) > 0) return new Response('grouped');
     // Les posts d'amis restés sans sonnerie (et non lus) depuis 3 h : annoncés avec celui-ci.
     const { count: waiting } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
       .eq('recipient_id', n.recipient_id).eq('type', 'friend_post').is('read_at', null).lt('created_at', n.created_at)
@@ -394,24 +411,37 @@ Deno.serve(async (req) => {
     }
     if (await startDuoActivity(lang, (recipientRes.data as any)?.timezone || 'Europe/Paris', n.recipient_id, n.actor_id, name, objLabel, upd.created_at,
         { updateId: n.update_id, countLabel, initials, moreCount: Math.max(0, names.length - 3) })) {
+      await markPushed(n.id);
       return new Response('live activity');
     }
   }
   if (!token) return new Response('no token');
 
-  await fetch('https://exp.host/--/api/v2/push/send', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      to: token,
-      title,
-      body,
-      sound: 'default',
-      badge: unread || 1,
-      // `type` garde la compatibilité avec le deep link des builds déjà installés.
-      data: { type: n.type === 'friend_request' ? 'friend_request' : 'activity', notificationId: n.id },
-    }),
-  });
-
+  const [sent] = await sendExpo([{
+    to: token,
+    title,
+    body,
+    sound: 'default',
+    badge: unread || 1,
+    // `type` garde la compatibilité avec le deep link des builds déjà installés.
+    data: { type: n.type === 'friend_request' ? 'friend_request' : 'activity', notificationId: n.id },
+  }]);
+  // Jeton mort (app supprimée, notifications coupées) : on l'oublie, l'app en rangera un neuf à sa prochaine ouverture.
+  if (sent.dead) {
+    await forgetDeadTokens(supabase, [token]);
+    return new Response('dead token');
+  }
+  // Expo en panne ou message refusé : rien n'a sonné, on ne note rien. La ligne reste dans l'Activité.
+  if (!sent.ok) {
+    console.error('push non parti', n.type, sent.error);
+    return new Response(`push failed: ${sent.error}`, { status: 502 });
+  }
+  await markPushed(n.id);
   return new Response('sent');
 });
+
+/** Note que cette notification a vraiment sonné (regroupement des posts d'amis, voir plus haut). */
+async function markPushed(id: string) {
+  const { error } = await supabase.from('notifications').update({ pushed_at: new Date().toISOString() }).eq('id', id);
+  if (error) console.error('pushed_at non noté', error.message);
+}
