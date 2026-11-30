@@ -1,6 +1,8 @@
 // Fonctions rangées le 05/11/2026 (1.3 « plus simple ») : le code reste en place, seuls les écrans et les boutons
 // disparaissent. Pour en rallumer une, repasser sa ligne à `true` et publier une mise à jour à distance.
 // Raison : sur 30 jours, presque personne d'autre que l'équipe ne s'en servait (voir le back-office).
+import { Platform } from 'react-native';
+
 export const FEATURES = {
   /** Badges de profil et leur validation par un ami (ProfileTags). */
   profileTags: false,
@@ -126,8 +128,12 @@ export const FEATURES = {
    *     au retour (avant : chaque changement d'onglet reconstruisait l'écran).
    *  4. Les cartes du haut du fil (cercle du jour, mise en route) reviennent de la mémoire du téléphone dès
    *     l'ouverture : elles ne poussent plus les posts vers le bas en arrivant.
-   *  Vérifié au simulateur iPhone. PAS ENCORE TESTÉ SUR ANDROID. Le code : src/components/Layers.tsx et Main.tsx. */
-  smoothNav: true,
+   *  Vérifié au simulateur iPhone. Le code : src/components/Layers.tsx et Main.tsx.
+   *  ANDROID : coupée pour l'instant (01/12/2026). Elle n'a jamais pu y être essayée (l'émulateur du projet n'a pas
+   *  de compte connecté), et le dernier changement d'écran publié sans essai Android avait donné des cartes noires.
+   *  Android garde donc l'ancienne navigation. Pour l'y allumer une fois essayée : remplacer la ligne par
+   *  `smoothNav: true,`. */
+  smoothNav: Platform.OS !== 'android',
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
