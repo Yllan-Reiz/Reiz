@@ -1,5 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { t } from '../i18n';
+import { FEATURES } from './features';
 
 // Nouveautés montrées UNE SEULE FOIS, dans une page qui s'ouvre au lancement de l'app après une mise
 // à jour (voir components/WhatsNewModal.tsx).
@@ -15,14 +17,19 @@ export const CHANGELOG: {
   video: string | null;
   videoRatio?: number;
 } = {
-  // Build 1.6.0 (29/11/2026) : rappels au rythme appris (serveur, notify-moment) et photo de profil mise en avant.
-  id: 'maj-1.9-rythme',
+  // Mise à jour du 30/11/2026 (audit, AUDIT-2026-11-30.md) : photos et vidéos plus nettes, écrans plus rapides,
+  // navigation fluide et import vidéo rapide. Les deux dernières lignes ne s'affichent que là où la fonction est
+  // allumée : la navigation fluide est coupée sur Android, l'import rapide n'existe que sur iPhone.
+  // Fiche d'avant (build 1.6.0) : id 'maj-1.9-rythme', lignes v19rhythm et v19photo.
+  id: 'maj-2.0-net',
   title: t('changelog.title'),
   subtitle: t('changelog.subtitle'),
   video: null,
   items: [
-    { emoji: '', title: t('changelog.v19rhythmTitle'), text: t('changelog.v19rhythmText') },
-    { emoji: '', title: t('changelog.v19photoTitle'), text: t('changelog.v19photoText') },
+    ...(FEATURES.hdMedia ? [{ emoji: '', title: t('changelog.v20sharpTitle'), text: t('changelog.v20sharpText') }] : []),
+    { emoji: '', title: t('changelog.v20fastTitle'), text: t('changelog.v20fastText') },
+    ...(FEATURES.smoothNav ? [{ emoji: '', title: t('changelog.v20backTitle'), text: t('changelog.v20backText') }] : []),
+    ...(FEATURES.fastVideoImport && Platform.OS === 'ios' ? [{ emoji: '', title: t('changelog.v20importTitle'), text: t('changelog.v20importText') }] : []),
   ],
 };
 
