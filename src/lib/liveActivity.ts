@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
+import * as Device from 'expo-device';
 import { supabase } from './supabase';
 import { endAllLiveActivities, endExpiredLiveActivities } from '../../modules/reiz-live-activity';
 
@@ -20,6 +21,11 @@ let updateSubscription: { remove: () => void } | null = null;
 
 /** Écoute le jeton « push-to-start » de cet iPhone et le range pour le compte connecté. */
 export function registerLiveActivityToken() {
+  // Jamais depuis un simulateur. Le serveur ne garde qu'un jeton de carte par compte : un simulateur connecté au même
+  // compte qu'un vrai iPhone y rangerait le sien à la place, et Apple refuserait ensuite la carte (« BadDeviceToken »),
+  // puisqu'un simulateur ne peut pas la recevoir. Constaté le 30/11/2026 sur le compte de Yllan : carte du jour
+  // refusée les 26/11 et 30/11, après des séances de test au simulateur avec son compte.
+  if (!Device.isDevice) return;
   const LA = liveActivity();
   if (!LA?.addActivityPushToStartTokenListener) return;
   subscription?.remove();
