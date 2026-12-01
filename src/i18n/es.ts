@@ -1054,6 +1054,10 @@ export const es: Dict = {
     v21stickersText: 'Al publicar, tu sesión llega en un sticker: un toque hacia Instagram y lo pegas sobre tu propia foto.',
     v21calendarTitle: 'Tu mes en un sticker',
     v21calendarText: 'El calendario de tu perfil también se pega en tu historia, con una llama por cada semana completada.',
+    v22ambTitle: 'Los embajadores de Reiz',
+    v22ambText: 'Un sello azul junto a su nombre. Sus sesiones públicas llegan a tu feed, nunca borrosas, aunque todavía no seáis amigos.',
+    v22addTitle: "Su última sesión, en grande",
+    v22addText: "En la pestaña Amigos, con su progreso y su racha de semanas. Añádelos con un toque.",
     v19rhythmTitle: "Recordatorios a tu ritmo",
     v19rhythmText: "Reiz aprende los días y la hora en que entrenas de verdad. Tu recordatorio llega esos días, cerca de tu hora, y se adapta cuando cambias de planificación.",
     v19photoTitle: "Déjate ver",
@@ -1557,5 +1561,11 @@ export const es: Dict = {
     word1: "PUBLICAR",
     word2: "REACCIONAR",
     word3: "AVANZAR",
+  },
+  // Ambassadeurs de Reiz (01/12/2026, phase 45).
+  ambassador: {
+    label: "Embajador Reiz",
+    section: "EMBAJADORES REIZ",
+    aboutText: "{name} forma parte de los embajadores de Reiz. Sus sesiones públicas son visibles para todos los miembros.",
   },
 };

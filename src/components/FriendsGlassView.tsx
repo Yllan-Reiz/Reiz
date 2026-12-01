@@ -3,6 +3,8 @@ import { View, Text, TouchableOpacity, ScrollView, Image, TextInput, ActivityInd
 import { Ionicons } from '@expo/vector-icons';
 import { GlassCard } from './GlassSurface';
 import { FlameBadge } from './FlameBadge';
+import { WithSeal, AmbassadorsSection } from './Ambassador';
+import { Ambassador, AmbassadorCard } from '../lib/ambassadors';
 import { SectionHeader } from './ProfileSections';
 import { Friend, PendingRequest, SentRequest } from '../lib/types';
 import { GUTTER } from '../constants';
@@ -57,7 +59,7 @@ function Row({ person, onPress, onLongPress, ring, right, sub }: { person: Perso
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, paddingRight: 14 }}>
           <Avatar id={person.id} url={person.avatar_url} name={person.full_name} ring={ring} />
           <View style={{ flex: 1 }}>
-            <Text style={{ color: '#fff', fontSize: 17, fontFamily: F.bold }} numberOfLines={1}>{person.full_name}</Text>
+            <WithSeal userId={person.id} size={17}><Text style={{ color: '#fff', fontSize: 17, fontFamily: F.bold }} numberOfLines={1}>{person.full_name}</Text></WithSeal>
             <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular, marginTop: 1 }} numberOfLines={1}>{sub ?? `@${person.username}`}</Text>
           </View>
           {right}
@@ -120,11 +122,19 @@ export function FriendsGlassView(p: {
   onRemove: (friendshipId: string, name: string) => void;
   onAddFriend: (userId: string) => void;
   isFriend: (userId: string) => boolean;
+  /** Les ambassadeurs de Reiz à me proposer : ni moi, ni mes amis, ni ceux que j'ai bloqués. Vide = pas de section. */
+  ambassadors: Ambassador[];
+  /** Leur dernière séance visible et leur série, par identifiant (le contenu de leur carte). */
+  ambassadorCards: Record<string, AmbassadorCard>;
   bottomPad: number;
 }) {
   // Demandes envoyées : les 3 plus anciennes, le reste sur demande (on peut en avoir envoyé une vingtaine).
   const [allSent, setAllSent] = useState(false);
   const sentShown = allSent ? p.sent : p.sent.slice(0, 3);
+  // Les ambassadeurs ont leur section : pas une seconde fois dans les recommandés ni les nouveaux.
+  const ambIds = new Set(p.ambassadors.map(a => a.id));
+  const suggestions = p.suggestions.filter(u => !ambIds.has(u.id));
+  const newMembers = p.newMembers.filter(u => !ambIds.has(u.id) && !suggestions.some(sg => sg.id === u.id));
   const close = p.friends.filter(f => p.closeIds.has(f.id));
   const others = p.friends.filter(f => !p.closeIds.has(f.id));
   const star = (f: Friend) => <RoundBtn icon={p.closeIds.has(f.id) ? 'star' : 'star-outline'} filled={p.closeIds.has(f.id)} label={p.closeIds.has(f.id) ? t('friends.closeRemove', { name: f.full_name }) : t('friends.closeAdd', { name: f.full_name })} onPress={() => p.onToggleClose(f.id)} />;
@@ -223,7 +233,7 @@ export function FriendsGlassView(p: {
             <TouchableOpacity key={f.id} onPress={() => p.onViewProfile(f.id)} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 8 }}>
               <Avatar id={f.id} url={f.avatar_url} name={f.full_name} size={44} />
               <View style={{ flex: 1 }}>
-                <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }} numberOfLines={1}>{f.full_name}</Text>
+                <WithSeal userId={f.id} size={15}><Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }} numberOfLines={1}>{f.full_name}</Text></WithSeal>
                 <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular }} numberOfLines={1}>@{f.username}</Text>
               </View>
               <Ionicons name="checkmark-circle" size={20} color="rgba(255,255,255,0.6)" />
@@ -252,6 +262,12 @@ export function FriendsGlassView(p: {
             } />
           ))}
         </View>
+      )}
+
+      {/* « Ambassadeurs Reiz » : ceux que je n'ai pas encore dans mon cercle, en grandes cartes (phase 45). Juste
+          sous les demandes reçues, avant mes demandes envoyées : c'est la première chose à faire pour un nouveau. */}
+      {p.searchQuery.trim().length < 2 && (
+        <AmbassadorsSection people={p.ambassadors} cards={p.ambassadorCards} sentIds={p.sentIds} onOpen={p.onViewProfile} onAdd={p.onAddSuggested} onHide={p.onHideSuggestion} />
       )}
 
       {/* Demandes envoyées, sans réponse : souvent quelqu'un qu'on connaît, un message de toi vaut mieux qu'une
@@ -283,21 +299,21 @@ export function FriendsGlassView(p: {
       )}
 
       {/* Amis recommandés : contacts, amis en commun, même objectif. Ajouter, ou ✕ pour ne plus le voir. */}
-      {p.suggestions.length > 0 && p.searchQuery.trim().length < 2 && (
+      {suggestions.length > 0 && p.searchQuery.trim().length < 2 && (
         <View style={{ paddingHorizontal: GUTTER, marginTop: 26 }}>
           <Text style={label}>{t('friendsGlass.recommended')}</Text>
-          {p.suggestions.map(u => (
+          {suggestions.map(u => (
             <DiscoverRow key={u.id} u={u} sent={p.sentIds.has(u.id)} onOpen={() => p.onViewProfile(u.id)} onAdd={() => p.onAddSuggested(u.id)} onHide={() => p.onHideSuggestion(u.id)} />
           ))}
         </View>
       )}
 
       {/* Nouveaux sur Reiz : inscrits depuis 30 jours, ceux qui ont des amis en commun avec toi d'abord. */}
-      {p.newMembers.filter(u => !p.suggestions.some(sg => sg.id === u.id)).length > 0 && p.searchQuery.trim().length < 2 && (
+      {newMembers.length > 0 && p.searchQuery.trim().length < 2 && (
         <View style={{ marginTop: 26 }}>
           <Text style={[label, { paddingHorizontal: GUTTER }]}>{t('friendsGlass.newOnReiz')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: GUTTER, paddingTop: 4 }}>
-            {p.newMembers.filter(u => !p.suggestions.some(sg => sg.id === u.id)).map(u => {
+            {newMembers.map(u => {
               const sent = p.sentIds.has(u.id);
               return (
                 <TouchableOpacity key={u.id} onPress={() => p.onViewProfile(u.id)} activeOpacity={0.85} style={{ width: 140 }}>
@@ -322,7 +338,7 @@ export function FriendsGlassView(p: {
       )}
 
       {/* Rien à proposer : on invite à faire venir ses amis. */}
-      {!p.loading && p.suggestions.length === 0 && p.newMembers.length === 0 && p.pending.length === 0 && p.searchQuery.trim().length < 2 && (
+      {!p.loading && suggestions.length === 0 && newMembers.length === 0 && p.ambassadors.length === 0 && p.pending.length === 0 && p.searchQuery.trim().length < 2 && (
         <View style={{ paddingHorizontal: GUTTER, marginTop: 26 }}>
           <GlassCard radius={28}>
             <View style={{ padding: 22, alignItems: 'center' }}>
@@ -345,7 +361,7 @@ function DiscoverRow({ u, sent, onOpen, onAdd, onHide }: { u: any; sent: boolean
     <TouchableOpacity onPress={onOpen} activeOpacity={0.8} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 10 }}>
       <Avatar id={u.id} url={u.avatar_url} name={u.full_name} size={56} />
       <View style={{ flex: 1 }}>
-        <Text style={{ color: '#fff', fontSize: 16, fontFamily: F.bold }} numberOfLines={1}>{u.full_name}</Text>
+        <WithSeal userId={u.id} size={16}><Text style={{ color: '#fff', fontSize: 16, fontFamily: F.bold }} numberOfLines={1}>{u.full_name}</Text></WithSeal>
         <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular, marginTop: 1 }} numberOfLines={1}>@{u.username}</Text>
         {!!u.reason && u.reason !== `@${u.username}` && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 }}>

@@ -14,6 +14,8 @@ import { SentenceGoal, type SentenceResult } from './SentenceGoal';
 import { knowsGoalColumns } from '../lib/objectives';
 import { TalkGoal } from './TalkGoal';
 import { FEATURES } from '../lib/features';
+import { storedUserId } from '../lib/supabase';
+import { isAmbassador } from '../lib/ambassadors';
 
 // Créer un objectif. Même DA que « Modifier l'objectif » : fond noir, sections en verre, choix actif en blanc.
 export const VISIBILITY = [
@@ -60,7 +62,18 @@ export function CreateObjectiveModal({ visible, onClose, onCreated }: { visible:
   const saidDays = goal?.days?.join(',') ?? '';
   useEffect(() => { setDays(saidDays ? saidDays.split(',').map(Number) : ALL_DAYS); }, [saidDays]);
 
-  const reset = () => { setVisibility('friends'); setDays(ALL_DAYS); setWeeksPick(undefined); setMore(false); setStep('say'); setFormKey(k => k + 1); };
+  // Ambassadeur de Reiz : « Public » est coché d'office (il peut le changer), c'est ce qui met ses posts dans le fil
+  // de tous les membres. Pour tous les autres : « Mon cercle », comme avant.
+  const baseVisibility = useRef('friends');
+  useEffect(() => {
+    if (!visible) return;
+    storedUserId().then(id => {
+      const v = isAmbassador(id) ? 'public' : 'friends';
+      if (v !== baseVisibility.current) { baseVisibility.current = v; setVisibility(v); }
+    }, () => {});
+  }, [visible]);
+
+  const reset = () => { setVisibility(baseVisibility.current); setDays(ALL_DAYS); setWeeksPick(undefined); setMore(false); setStep('say'); setFormKey(k => k + 1); };
 
   const createLock = useRef(false);
   const handleCreate = async () => {

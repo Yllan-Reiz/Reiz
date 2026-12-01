@@ -19,6 +19,8 @@ import { Duel, loadDuels, proposeDuel, answerDuel, withdrawDuel } from '../lib/d
 import { DuelCard } from '../components/DuelCard';
 import { s, F } from '../styles';
 import { FlameInline } from '../components/FlameBadge';
+import { WithSeal, AmbassadorPill } from '../components/Ambassador';
+import { useAmbassador } from '../lib/ambassadors';
 import { MonthCalendar } from '../components/MonthCalendar';
 import { choose } from '../lib/choose';
 import { t, tp, formatDate } from '../i18n';
@@ -34,6 +36,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
   onRelationChanged?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const ambassador = useAmbassador(userId);
   const [profile, setProfile] = useState<any>(null);
   const [objectives, setObjectives] = useState<Objective[]>([]);
   // Objectif atteint dont le parcours est ouvert (1.2).
@@ -243,9 +246,12 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
             <GlassIconButton icon="chevron-back" label={t('common.back')} onPress={onClose} style={{ position: 'absolute', top: topBtn, left: GUTTER }} />
             <GlassIconButton icon="ellipsis-horizontal" label={t('friendProfile.options')} onPress={openMenu} style={{ position: 'absolute', top: topBtn, right: GUTTER }} />
 
-            <Text style={{ fontSize: 40, fontFamily: F.black, color: '#fff', textAlign: 'center', letterSpacing: -1.5, paddingHorizontal: GUTTER }} numberOfLines={2}>{profile?.full_name || t('common.user')} <FlameInline userId={userId} size={30} /></Text>
+            <WithSeal userId={userId} size={28} gap={4} style={{ justifyContent: 'center', paddingHorizontal: GUTTER }} childStyle={{ paddingHorizontal: 0 }}>
+              <Text style={{ fontSize: 40, fontFamily: F.black, color: '#fff', textAlign: 'center', letterSpacing: -1.5, paddingHorizontal: GUTTER }} numberOfLines={2}>{profile?.full_name || t('common.user')} <FlameInline userId={userId} size={30} /></Text>
+            </WithSeal>
             <Text style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', fontFamily: F.semibold, marginTop: 4 }}>@{profile?.username}</Text>
             <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', fontFamily: F.regular, marginTop: 2 }}>{t('profile.memberSince', { date: memberSince })}</Text>
+            <AmbassadorPill userId={userId} name={firstName} />
             <SportBadge sport={profile?.sport} />
 
             {relation.kind !== 'friends' && (
@@ -270,7 +276,8 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
             ]} />
           </ProfileHero>
 
-          {relation.kind !== 'friends' && (
+          {/* Un ambassadeur est public : ses séances publiques sont visibles sans être son ami. */}
+          {relation.kind !== 'friends' && !ambassador && (
             <Text style={{ color: '#888', fontSize: 13, textAlign: 'center', marginTop: 14, paddingHorizontal: 28 }}>
               {t('friendProfile.reserved', { name: firstName })}
             </Text>

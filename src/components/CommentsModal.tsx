@@ -16,6 +16,7 @@ import { BlurView } from 'expo-blur';
 import { GlassSurface, ANDROID_BLUR_METHOD } from './GlassSurface';
 import { KeyboardDock, keyboardDockAvailable } from '../../modules/reiz-keyboard-dock';
 import { FlameBadge } from './FlameBadge';
+import { WithSeal } from './Ambassador';
 
 type Likes = Record<string, { count: number; mine: boolean }>;
 
@@ -320,7 +321,7 @@ export function CommentsModal({ visible, updateId, postOwnerId, currentUserId, f
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <View style={[s.commentContent, { backgroundColor: GLASS_FILL }]}>
-            <Text style={s.commentName} onPress={onOpenProfile ? () => goProfile(c.user_id) : undefined} suppressHighlighting>{c.users?.full_name || t('common.user')}</Text>
+            <WithSeal userId={c.user_id} size={12} style={{ alignSelf: 'flex-start', marginBottom: 3 }} childStyle={{ marginBottom: 0 }}><Text style={s.commentName} onPress={onOpenProfile ? () => goProfile(c.user_id) : undefined} suppressHighlighting>{c.users?.full_name || t('common.user')}</Text></WithSeal>
             {gifIdOf(c.content) ? <CommentGif id={gifIdOf(c.content)!} /> : <Text style={s.commentText}>{c.content}</Text>}
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 5, paddingLeft: 4 }}>

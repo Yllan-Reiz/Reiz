@@ -1055,6 +1055,10 @@ export const fr = {
     v21stickersText: "Après « Publier », ta séance arrive en sticker : un geste vers Instagram, et tu le colles sur ta propre photo.",
     v21calendarTitle: 'Ton mois en un sticker',
     v21calendarText: 'Le calendrier de ton profil se colle aussi sur ta story, avec une flamme par semaine tenue.',
+    v22ambTitle: 'Les ambassadeurs Reiz',
+    v22ambText: "Un sceau bleu à côté de leur nom. Leurs séances publiques arrivent dans ton fil, jamais floutées, même si vous n'êtes pas encore amis.",
+    v22addTitle: "Leur dernière séance, en grand",
+    v22addText: "Dans l'onglet Amis, avec leur progression et leur série de semaines. Ajoute-les en un geste.",
     v19rhythmTitle: "Des rappels à ton rythme",
     v19rhythmText: "Reiz apprend les jours et l'heure où tu t'entraînes vraiment. Ton rappel arrive ces jours-là, vers ton heure, et suit tes changements de planning.",
     v19photoTitle: "Montre-toi",
@@ -1558,6 +1562,12 @@ export const fr = {
     word1: "POSTER",
     word2: "RÉAGIR",
     word3: "AVANCER",
+  },
+  // Ambassadeurs de Reiz (01/12/2026, phase 45) : le sceau à côté du nom, la pastille du profil, la section de l'onglet Amis.
+  ambassador: {
+    label: "Ambassadeur Reiz",
+    section: "AMBASSADEURS REIZ",
+    aboutText: "{name} fait partie des ambassadeurs de Reiz. Ses séances publiques sont visibles par tous les membres.",
   },
 };
 

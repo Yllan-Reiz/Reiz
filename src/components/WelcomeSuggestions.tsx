@@ -9,6 +9,8 @@ import { track } from '../lib/track';
 import { GlassSurface } from './GlassSurface';
 import { F } from '../styles';
 import { t, tp } from '../i18n';
+import { loadAmbassadors, ambassadorList } from '../lib/ambassadors';
+import { WithSeal } from './Ambassador';
 
 // Des gens à ajouter dès l'accueil (1.3, 05/11/2026). Au 05/11, aucun des nouveaux passés par l'accueil n'avait
 // ajouté d'ami : l'écran ne proposait qu'un lien à partager. Ici, en un geste : les amis de ceux qui t'ont déjà
@@ -38,7 +40,10 @@ export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string
       const [mutual, me] = await Promise.all([
         supabase.rpc('suggest_friends', { p_limit: 8 }),
         supabase.from('users').select('sport').eq('id', userId).maybeSingle(),
+        loadAmbassadors().catch(() => false),
       ]);
+      // Les ambassadeurs de Reiz en premier (01/12/2026) : leurs séances publiques seront déjà dans le fil du nouveau.
+      ambassadorList().forEach(a => add({ id: a.id, full_name: a.full_name, username: a.username, avatar_url: a.avatar_path }, t('ambassador.label')));
       ((mutual.data as any[]) || []).forEach(u => add(u, tp('friends.mutual', u.mutual)));
       if (me.data?.sport && me.data.sport !== 'autre') {
         const { data: same } = await supabase.rpc('discover_people', { p_terms: [me.data.sport], p_limit: 8 });
@@ -84,7 +89,7 @@ export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string
                 ? <Image source={{ uri: p.avatar }} style={{ width: 40, height: 40, borderRadius: 20 }} />
                 : <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: '#fff', fontFamily: F.bold, fontSize: 16 }}>{p.name.charAt(0).toUpperCase()}</Text></View>}
               <View style={{ flex: 1 }}>
-                <Text numberOfLines={1} style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{p.name}</Text>
+                <WithSeal userId={p.id} size={15}><Text numberOfLines={1} style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{p.name}</Text></WithSeal>
                 <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12.5, fontFamily: F.regular, marginTop: 1 }}>{p.reason}</Text>
               </View>
               <TouchableOpacity onPress={() => addFriend(p)} disabled={done || !!busy} accessibilityRole="button" accessibilityLabel={t('suggest.addA11y', { name: p.name })} accessibilityState={{ disabled: done }} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}

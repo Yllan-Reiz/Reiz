@@ -8,6 +8,7 @@ import { setClose } from '../lib/closeCircle';
 import { s, F } from '../styles';
 import { t, tp, dirIcon } from '../i18n';
 import { CachedImage } from './CachedImage';
+import { WithSeal } from './Ambassador';
 
 type Person = { id: string; full_name: string; username: string; avatar_url?: string | null };
 
@@ -148,7 +149,7 @@ export function PeopleListModal({ visible, userId, currentUserId, mode, onClose,
                     ? <CachedImage uri={p.avatar_url} style={s.avImg} />
                     : <View style={s.av}><Text style={s.avText}>{p.full_name.charAt(0).toUpperCase()}</Text></View>}
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{p.full_name}{isMe ? t('people.me') : ''}</Text>
+                    <WithSeal userId={p.id} size={15}><Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{p.full_name}{isMe ? t('people.me') : ''}</Text></WithSeal>
                     <Text style={{ color: '#888', fontSize: 12 }}>@{p.username}</Text>
                   </View>
                   {mode === 'close' ? (

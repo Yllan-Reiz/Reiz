@@ -13,6 +13,7 @@ import { Objective, Update, FeedMeta } from '../lib/types';
 import { HEATMAP_MAX_DAYS, GUTTER, navClearance } from '../constants';
 import { s, F } from '../styles';
 import { FlameInline } from '../components/FlameBadge';
+import { WithSeal, AmbassadorPill } from '../components/Ambassador';
 import { MonthCalendar } from '../components/MonthCalendar';
 import { ProfileSkeleton } from '../components/Skeleton';
 import { JourneyModal } from '../components/JourneyModal';
@@ -381,11 +382,14 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
               </View>
             ) : (
               <TouchableOpacity onPress={() => setEditingName(true)} activeOpacity={0.8}>
-                <Text style={{ fontSize: 40, fontFamily: F.black, color: '#fff', textAlign: 'center', letterSpacing: -1.5, paddingHorizontal: GUTTER }} numberOfLines={2}>{profile?.full_name || t('common.user')} <FlameInline userId={userId} size={30} /></Text>
+                <WithSeal userId={userId} size={28} gap={4} style={{ justifyContent: 'center', paddingHorizontal: GUTTER }} childStyle={{ paddingHorizontal: 0 }}>
+                  <Text style={{ fontSize: 40, fontFamily: F.black, color: '#fff', textAlign: 'center', letterSpacing: -1.5, paddingHorizontal: GUTTER }} numberOfLines={2}>{profile?.full_name || t('common.user')} <FlameInline userId={userId} size={30} /></Text>
+                </WithSeal>
               </TouchableOpacity>
             )}
             <Text style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', fontFamily: F.semibold, marginTop: 4 }}>@{profile?.username}</Text>
             <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', fontFamily: F.regular, marginTop: 2 }}>{t('profile.memberSince', { date: memberSince })}</Text>
+            <AmbassadorPill userId={userId} name={profile?.full_name?.split(' ')[0] || t('common.user')} />
             <SportBadge sport={profile?.sport} editable onChange={changeSport} />
 
             <StatBubble items={[

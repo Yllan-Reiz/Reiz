@@ -1,4 +1,5 @@
 import { supabase, currentUser } from './supabase';
+import { isAmbassador } from './ambassadors';
 import { t, tp, unitLabel, type TKey } from '../i18n';
 import { num } from './helpers';
 import { addWeeks, localDay, rhythmTarget } from './goal';
@@ -59,7 +60,8 @@ export async function createGoal(g: ParsedGoal, o: GoalOptions): Promise<{ id: s
     target_value: rhythm ? (deadline ? rhythmTarget(perWeek, today, deadline) : perWeek * DEFAULT_WEEKS) : (g.amount || 1),
     current_value: 0,
     unit: rhythm ? 'séances' : (g.unit || 'fois'),
-    visibility: o.visibility || 'friends',
+    // Ambassadeur de Reiz : Public d'office, c'est ce qui met ses posts dans le fil de tous (lib/ambassadors.ts).
+    visibility: o.visibility || (isAmbassador(user.id) ? 'public' : 'friends'),
     duration_days: null,
   };
   if (knowsGoalColumns()) {

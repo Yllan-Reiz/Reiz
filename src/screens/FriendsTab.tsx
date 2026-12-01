@@ -22,6 +22,7 @@ import { s, F } from '../styles';
 import { t, tp, dirIcon } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
 import { useScreenActive } from '../lib/screenActive';
+import { useAmbassadors, loadAmbassadors, loadAmbassadorCards, AmbassadorCard } from '../lib/ambassadors';
 
 // Avatars des lignes (image si dispo, sinon initiale). Hors du composant : définis dedans, React les recréait à chaque
 // rendu et rechargeait tous les visages de la liste.
@@ -54,6 +55,11 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [refreshingFriends, setRefreshingFriends] = useState(false);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
+  const allAmbassadors = useAmbassadors();
+  // Suggestions écartées d'un ✕ (gardées sur le téléphone) : valent aussi pour les cartes des ambassadeurs.
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const [ambassadorCards, setAmbassadorCards] = useState<Record<string, AmbassadorCard>>({});
+  const [ambassadorTick, setAmbassadorTick] = useState(0);
   // Les suggestions attendent la liste des bloqués : jamais de personne bloquée proposée, même au premier
   // chargement (avant le 25/10/2026, elles lisaient une liste encore vide).
   const blockedReady = useRef<Promise<Set<string>>>(Promise.resolve(new Set()));
@@ -213,6 +219,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
       // Ceux qui m'ont envoyé une demande sont déjà en haut (« Demandes reçues ») : pas aussi en suggestion.
       loadSuggestions(uid, [...accepted.map(f => f.id), ...pendingReqs.map(p => p.id)]);
       loadNewMembers();
+      loadAmbassadors().catch(() => {}).then(() => setAmbassadorTick(n => n + 1));
     }
     setLoading(false);
   };
@@ -224,6 +231,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   const loadSuggestions = async (uid: string, friendIds: string[]) => {
     let hidden: string[] = [];
     try { hidden = JSON.parse((await AsyncStorage.getItem(hiddenKey(uid))) || '[]'); } catch {}
+    setHiddenIds(new Set(hidden));
     const blocked = await blockedReady.current;
     const excluded = new Set([uid, ...friendIds, ...blocked, ...hidden]);
     const out = new Map<string, any>();
@@ -273,6 +281,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   const hideSuggestion = async (id: string) => {
     Haptics.selectionAsync().catch(() => {});
     setSuggestions(list => list.filter(u => u.id !== id));
+    setHiddenIds(prev => new Set(prev).add(id));
     if (!currentUserId) return;
     try {
       const prev: string[] = JSON.parse((await AsyncStorage.getItem(hiddenKey(currentUserId))) || '[]');
@@ -432,6 +441,16 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   };
 
   const getFriendshipStatus = (userId: string) => friends.find(f => f.id === userId) ? 'ami' : null;
+  // Section « Ambassadeurs Reiz » : tous, sauf moi, mes amis, ceux que j'ai bloqués et ceux que j'ai écartés d'un ✕.
+  const ambassadors = allAmbassadors.filter(a => a.id !== currentUserId && !blockedIds.has(a.id) && !hiddenIds.has(a.id) && getFriendshipStatus(a.id) !== 'ami');
+  // La dernière séance et la série de chacun (sa carte), relues quand la liste change et à chaque actualisation.
+  const ambassadorKey = ambassadors.map(a => a.id).join();
+  useEffect(() => {
+    if (!ambassadorKey) return;
+    let alive = true;
+    loadAmbassadorCards(ambassadorKey.split(',')).then(cards => { if (alive) setAmbassadorCards(cards); }, () => {});
+    return () => { alive = false; };
+  }, [ambassadorKey, ambassadorTick]);
 
   // Essai de design « verre » (interrupteur GLASS_FRIENDS dans constants.ts). L'ancien affichage est juste en dessous.
   if (GLASS_FRIENDS) {
@@ -478,6 +497,8 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
           onRemove={removeFriend}
           onAddFriend={sendFriendRequest}
           isFriend={id => getFriendshipStatus(id) === 'ami'}
+          ambassadors={ambassadors}
+          ambassadorCards={ambassadorCards}
           bottomPad={navClearance(insets.bottom)}
         />
         <ContactsScreen visible={showContacts} onClose={closeContacts} />

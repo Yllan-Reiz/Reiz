@@ -9,6 +9,8 @@ import { track } from '../lib/track';
 import { s, F } from '../styles';
 import { t } from '../i18n';
 import { CachedImage } from './CachedImage';
+import { WithSeal } from './Ambassador';
+import { isAmbassador } from '../lib/ambassadors';
 import { makeBlurhash } from '../lib/blurhash';
 import { BlurhashImage } from './BlurhashImage';
 
@@ -54,7 +56,8 @@ export function DiscoverFeed({ userId, reloadKey, onOpenProfile, bottomPad, only
       const { data, error } = await supabase.rpc('discover_feed', onlyMutual ? { p_limit: 4, p_only_mutual: true } : { p_limit: 20 });
       // Fonction absente (base pas encore à jour) ou réseau : pas de section, rien d'autre ne change.
       if (!alive || error || !data) return;
-      const list = data as Row[];
+      // Les ambassadeurs ont leurs posts publics dans le fil, nets : pas une seconde fois ici, floutés.
+      const list = (data as Row[]).filter(r => !isAmbassador(r.user_id));
       const avatars = await signAvatars(list.map(r => r.avatar_url));
       list.forEach(r => { if (r.avatar_url) r.avatar_url = avatars[r.avatar_url] ?? null; });
       if (!alive) return;
@@ -115,7 +118,7 @@ export function DiscoverFeed({ userId, reloadKey, onOpenProfile, bottomPad, only
                   : <View style={s.av}><Text style={s.avText}>{name.charAt(0).toUpperCase()}</Text></View>}
               </TouchableOpacity>
               <View style={s.cardMeta}>
-                <Text style={s.cardName} onPress={() => onOpenProfile(r.user_id)} suppressHighlighting numberOfLines={1}>{r.full_name || r.username}</Text>
+                <WithSeal userId={r.user_id} size={14}><Text style={s.cardName} onPress={() => onOpenProfile(r.user_id)} suppressHighlighting numberOfLines={1}>{r.full_name || r.username}</Text></WithSeal>
                 <Text style={s.brSub} numberOfLines={1}>{t(r.is_video ? 'discover.postedVideo' : 'discover.posted')}, {timeAgo(r.created_at, true)}</Text>
                 {!!common && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 }}>

@@ -17,6 +17,7 @@ import { NAV_BOTTOM_MIN, navClearance, hasSchedule, daysLabel, GLASS_OBJECTIVES,
 import { Update, Objective, FeedMeta } from '../lib/types';
 import { s, F } from '../styles';
 import { loadFlames, setFlame } from '../lib/flames';
+import { loadAmbassadors, knownAmbassadorIds, isAmbassador } from '../lib/ambassadors';
 import { setMe } from '../lib/me';
 import { FeedCardInFeed } from '../components/FeedCard';
 import { NavTab, navLabelStyle } from '../components/NavTab';
@@ -358,10 +359,15 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     const weekly = FEATURES.weekFeedSmallCircle && circleIds.length - 1 < SMALL_CIRCLE;
     if (offset === 0) setWeekFeed(weekly);
     const since = new Date(Date.now() - (weekly ? SMALL_CIRCLE_HOURS : FEED_WINDOW_HOURS) * 3600 * 1000).toISOString();
+    // Ambassadeurs de Reiz (01/12/2026) : leurs posts entrent dans le fil de tout le monde, amis ou non. Pour un
+    // ambassadeur qui n'est pas mon ami, le serveur ne renvoie que les posts de ses objectifs réglés sur Public.
+    // Ils ne comptent pas dans la taille du cercle (fenêtre du fil, nombre d'amis) : `circleIds` reste tel quel.
+    const ambassadors = await knownAmbassadorIds();
+    const feedIds = ambassadors.length ? [...new Set([...circleIds, ...ambassadors])] : circleIds;
     const { data, error } = await supabase
       .from('updates')
       .select(POST_SELECT)
-      .in('user_id', circleIds)
+      .in('user_id', feedIds)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);
@@ -519,6 +525,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     setWinsKey(k => k + 1);
     loadWeekState(userId).then(w => applyWeek(userId, w), () => {});
     loadFlames(true).catch(() => {});
+    loadAmbassadors(true).catch(() => {});
     fetchPendingCount();
     fetchFriendCount();
     fetchUnread();
@@ -649,6 +656,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       loadWeekState(uid).then(w => applyWeek(uid, w), () => {});
       // Les flammes de tout le cercle, à côté des photos de profil (elle remplace la série du haut du fil).
       loadFlames().catch(() => {});
+      // Les ambassadeurs de Reiz (sceau à côté du nom, suggestions de l'onglet Amis, posts publics dans le fil).
+      // Liste changée depuis la dernière ouverture (ou toute première lecture) : le fil se relit une fois avec eux.
+      loadAmbassadors().then(changed => { if (changed) loadFeedPage(0, uid, true); }, () => {});
       fetchPendingCount(uid);
       fetchUnread(uid);
       fetchObjectives();
@@ -892,7 +902,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
                 duoDone={duoDone.has(item.id)}
                 duoValidated={duoPairs.has(item.id)}
                 closeAuthor={!!item.user_id && closeIds.has(item.user_id)}
-                locked={feedLocked && item.user_id !== userId}
+                // Le flou « rien posté depuis 7 jours » ne touche jamais un ambassadeur : ses posts restent nets.
+                locked={feedLocked && item.user_id !== userId && !isAmbassador(item.user_id)}
                 onUnlock={() => onPost({ from: 'feed_blur' })}
                 onDeleted={() => { setUpdates(prev => prev.filter(x => x.id !== item.id)); fetchObjectives(true); }}
                 onBlocked={() => userId && loadFeedPage(0, userId, true)}

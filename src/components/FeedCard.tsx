@@ -26,6 +26,7 @@ import { JourneyModal } from './JourneyModal';
 import { lateLabel, ON_TIME_MIN } from '../lib/moment';
 import { FloatingEmoji, nextFloatId } from './FloatingEmoji';
 import { FlameBadge } from './FlameBadge';
+import { WithSeal } from './Ambassador';
 import { getMe } from '../lib/me';
 import { t, tp, unitLabel, dirIcon } from '../i18n';
 import { CachedImage } from './CachedImage';
@@ -541,7 +542,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       <View style={s.brHeader}>
         {avatar}
         <View style={s.cardMeta}>
-          <Text style={s.cardName} onPress={openAuthor} suppressHighlighting numberOfLines={1}>{uname}{closeAuthor ? ' ★' : ''}</Text>
+          <WithSeal userId={u.user_id} size={14}><Text style={s.cardName} onPress={openAuthor} suppressHighlighting numberOfLines={1}>{uname}{closeAuthor ? ' ★' : ''}</Text></WithSeal>
           <Text style={s.brSub} numberOfLines={1}>
             {u.objectives?.title && caption?.trim().toLowerCase() !== u.objectives.title.trim().toLowerCase() ? `${u.objectives.title.trim()} · ` : ''}{timeAgo(u.created_at, true)}
             {u.objectives?.visibility === 'close' ? `  ★ ${t('vis.close')}` : ''}

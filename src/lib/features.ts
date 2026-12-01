@@ -156,6 +156,20 @@ export const FEATURES = {
    *  Pour le recouper à quelques comptes : remettre `__DEV__ && Platform.OS !== 'android'` (CELEBRATION_TESTERS reste).
    *  Dans le code, toujours passer par `celebrationOn(pseudo)`, jamais par cette ligne. */
   postCelebration: Platform.OS !== 'android',
+
+  // ---- Ambassadeurs (01/12/2026, demande de Yllan). À `false` : plus aucun sceau ni section, l'app d'avant.
+  /** Les membres de la table `ambassadors` (phase 45) :
+   *  1. portent le sceau bleu des comptes certifiés à côté de leur nom (fil, profils, listes d'amis, commentaires),
+   *     et une pastille « Ambassadeur Reiz » sous le nom de leur profil ;
+   *  2. sont publics : les posts de leurs objectifs réglés sur « Public » entrent dans le fil de tous les membres,
+   *     amis ou non, et ne sont jamais floutés. Leurs nouveaux objectifs sont Publics d'office ;
+   *  3. ont leur grande carte en tête de l'onglet Amis (« Ambassadeurs Reiz » : dernière séance, jauge, série),
+   *     et passent en premier dans les suggestions de l'inscription.
+   *  La liste se règle dans la base, pas ici. Tant que la table est vide (ou absente), rien ne change à l'écran.
+   *  Code : lib/ambassadors.ts (les règles y sont détaillées), components/Ambassador.tsx, Main.tsx (le fil).
+   *  ANDROID : allumé aussi (une image et des lignes de liste déjà utilisées ailleurs, pas de nouvel écran), mais
+   *  jamais vu sur un vrai Android au 01/12/2026. Pour le couper là-bas : `Platform.OS !== 'android'`. */
+  ambassadors: true,
 } as const;
 
 /** Les comptes qui essaient l'écran de fin de séance dans l'app publiée (01/12/2026 : Yllan seul, à sa demande). */

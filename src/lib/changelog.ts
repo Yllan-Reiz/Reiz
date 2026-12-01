@@ -23,11 +23,17 @@ export const CHANGELOG: {
   // Fiche d'avant (build 1.6.0) : id 'maj-1.9-rythme', lignes v19rhythm et v19photo.
   // Mise à jour du 01/12/2026 : stickers de story. Là où ils sont éteints (Android), la fiche du 30/11 reste telle
   // quelle, avec son identifiant : personne n'y revoit une page déjà lue.
-  id: FEATURES.storyStickers ? 'maj-2.1-stickers' : 'maj-2.0-net',
+  // Mise à jour du 01/12/2026 au soir : les ambassadeurs (sceau bleu, séances publiques dans le fil, suggestions).
+  // Fiche d'avant : id 'maj-2.1-stickers' (lignes v21) là où les stickers sont allumés, 'maj-2.0-net' (lignes v20)
+  // ailleurs. Avec l'interrupteur `ambassadors` éteint, ces deux fiches reviennent telles quelles, sous leur identifiant.
+  id: FEATURES.ambassadors ? 'maj-2.2-ambassadeurs' : FEATURES.storyStickers ? 'maj-2.1-stickers' : 'maj-2.0-net',
   title: t('changelog.title'),
   subtitle: t('changelog.subtitle'),
   video: null,
-  items: FEATURES.storyStickers ? [
+  items: FEATURES.ambassadors ? [
+    { emoji: '', title: t('changelog.v22ambTitle'), text: t('changelog.v22ambText') },
+    { emoji: '', title: t('changelog.v22addTitle'), text: t('changelog.v22addText') },
+  ] : FEATURES.storyStickers ? [
     { emoji: '', title: t('changelog.v21stickersTitle'), text: t('changelog.v21stickersText') },
     { emoji: '', title: t('changelog.v21calendarTitle'), text: t('changelog.v21calendarText') },
   ] : [
