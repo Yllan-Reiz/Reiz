@@ -12,6 +12,9 @@ import { APP_STORE_URL } from '../constants';
 import { isVideo } from '../lib/storage';
 import { currentInviteLink } from '../lib/invites';
 import { videoStill } from '../lib/videoTools';
+import { FEATURES } from '../lib/features';
+import { track } from '../lib/track';
+import { StoryPager, StoryPagerDots, StickerPreview, StickerActions, useStickerData } from './StoryStickers';
 import { F } from '../styles';
 import { t, tp } from '../i18n';
 
@@ -45,12 +48,26 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
   const ref = useRef<ViewShot>(null);
   const [loaded, setLoaded] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Stickers de story (01/12/2026, FEATURES.storyStickers) : la story photo reste la page 0, les stickers suivent.
+  const stick = useStickerData(visible, data?.username);
+  const kinds = stick?.kinds ?? [];
+  const [page, setPage] = useState(0);
+  const [opened, setOpened] = useState(0);
+  const [bottomH, setBottomH] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    setPage(0);
+    setOpened(n => n + 1);
+    if (FEATURES.storyStickers) track('story_open', {}, 'story');
+  }, [visible]);
 
   // Vidéo seule (pas de duo côte à côte) et module présent : vraie story vidéo.
   const videoSrc = visible && !!data?.photoUri && isVideo(data.photoUri) && !data.partnerPhotoUri && videoStoryAvailable() ? data.photoUri : null;
   // Sinon, une vidéo devient son image du début (build 1.0.1 et plus) : la story ne part plus sur un fond gris.
   const main = useStill(visible && !videoSrc ? data?.photoUri : null);
   const partner = useStill(visible ? data?.partnerPhotoUri : null);
+  // Séance en vidéo : les stickers se montrent sur une image tirée de la vidéo.
+  const stickerStill = useStill(visible && FEATURES.storyStickers && videoSrc ? videoSrc : null);
 
   // On ne capture qu'une fois toutes les photos affichées (une ou deux en duo) :
   // sinon la carte partirait avec une moitié vide.
@@ -60,7 +77,8 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
   if (!data) return null;
 
   // La carte garde toujours le ratio 9:16 et tient dans l'écran, boutons compris.
-  const maxH = height - insets.top - insets.bottom - 270;
+  // Avec les stickers, 44 points de plus sont pris sous la carte (nom du modèle et points du défilement).
+  const maxH = height - insets.top - insets.bottom - (FEATURES.storyStickers ? 314 : 270);
   const cardW = Math.min(width - 48, maxH * 9 / 16);
   const cardH = cardW * 16 / 9;
   const k = cardW / 360; // tout est dessiné pour 360 de large, puis mis à l'échelle
@@ -76,12 +94,14 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
         if (!(await Sharing.isAvailableAsync())) { Alert.alert(t('story.unavailableTitle'), t('story.unavailableVideo')); return; }
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         await Sharing.shareAsync(mp4, { mimeType: 'video/mp4', UTI: 'public.mpeg-4', dialogTitle: t('post.shareStory') });
+        if (FEATURES.storyStickers) track('story_share', { model: 'photo', video: true }, 'story');
         return;
       }
       const uri = await captureRef(ref, { format: 'png', quality: 1, width: 1080, height: 1920, result: 'tmpfile' });
       if (!(await Sharing.isAvailableAsync())) { Alert.alert(t('story.unavailableTitle'), t('story.unavailableImage')); return; }
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
       await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('post.shareStory') });
+      if (FEATURES.storyStickers) track('story_share', { model: 'photo', video: false }, 'story');
     } catch (e) {
       Alert.alert(t('common.error'), __DEV__ ? String((e as any)?.message || e) : t('story.failed'));
     } finally {
@@ -107,7 +127,8 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
           <View style={{ width: 40 }} />
         </View>
 
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <StoryPager width={width} resetKey={opened} onPage={setPage}
+          pages={stick ? kinds.map(kd => <StickerPreview key={kd} kind={kd} data={stick} photo={main ?? stickerStill} cardW={cardW} cardH={cardH} />) : []}>
           <View style={{ width: cardW, height: cardH, borderRadius: 22 * k, overflow: 'hidden', backgroundColor: '#0a0a0a' }}>
           {/* Vidéo : elle tourne derrière l'habillage, qui seul est capturé (fond transparent). */}
           {!!videoSrc && <StoryVideo uri={videoSrc} style={{ position: 'absolute', width: cardW, height: cardH }} />}
@@ -168,9 +189,11 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
             </View>
           </ViewShot>
           </View>
-        </View>
+        </StoryPager>
+        <StoryPagerDots kinds={kinds} page={page} />
 
-        <View style={{ paddingHorizontal: 24 }}>
+        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} /> : (
+        <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
           <TouchableOpacity onPress={share} activeOpacity={0.85} disabled={!ready || busy}
             style={{ backgroundColor: ready ? '#fff' : '#1e1e1e', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
             {busy && videoSrc
@@ -192,6 +215,7 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
             {t('story.linkHint')}
           </Text>
         </View>
+        )}
       </View>
     </Modal>
   );

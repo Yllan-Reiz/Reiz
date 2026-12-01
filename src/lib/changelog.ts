@@ -21,11 +21,16 @@ export const CHANGELOG: {
   // navigation fluide et import vidéo rapide. Les deux dernières lignes ne s'affichent que là où la fonction est
   // allumée : la navigation fluide est coupée sur Android, l'import rapide n'existe que sur iPhone.
   // Fiche d'avant (build 1.6.0) : id 'maj-1.9-rythme', lignes v19rhythm et v19photo.
-  id: 'maj-2.0-net',
+  // Mise à jour du 01/12/2026 : stickers de story. Là où ils sont éteints (Android), la fiche du 30/11 reste telle
+  // quelle, avec son identifiant : personne n'y revoit une page déjà lue.
+  id: FEATURES.storyStickers ? 'maj-2.1-stickers' : 'maj-2.0-net',
   title: t('changelog.title'),
   subtitle: t('changelog.subtitle'),
   video: null,
-  items: [
+  items: FEATURES.storyStickers ? [
+    { emoji: '', title: t('changelog.v21stickersTitle'), text: t('changelog.v21stickersText') },
+    { emoji: '', title: t('changelog.v21calendarTitle'), text: t('changelog.v21calendarText') },
+  ] : [
     ...(FEATURES.hdMedia ? [{ emoji: '', title: t('changelog.v20sharpTitle'), text: t('changelog.v20sharpText') }] : []),
     { emoji: '', title: t('changelog.v20fastTitle'), text: t('changelog.v20fastText') },
     ...(FEATURES.smoothNav ? [{ emoji: '', title: t('changelog.v20backTitle'), text: t('changelog.v20backText') }] : []),

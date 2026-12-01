@@ -134,6 +134,17 @@ export const FEATURES = {
    *  Android garde donc l'ancienne navigation. Pour l'y allumer une fois essayée : remplacer la ligne par
    *  `smoothNav: true,`. */
   smoothNav: Platform.OS !== 'android',
+
+  // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
+  // story » d'avant, tel quel.
+  /** Dans « Partager en story », on glisse à droite de la story photo pour trouver des stickers à fond transparent
+   *  (résumé de séance, calendrier du mois, semaine validée, série, séance), à copier puis coller sur sa propre story.
+   *  Un sticker n'apparaît que s'il a quelque chose à montrer (lib/stickers.ts). Le partage en story est aussi mesuré
+   *  pour la première fois (événements story_open, story_share, sticker_copy, sticker_save).
+   *  Dessin : components/StorySticker.tsx ; écran : components/StoryStickers.tsx ; maquette dans
+   *  ~/Desktop/Projet-Reiz/Reiz/design/stickers-story.
+   *  ANDROID : coupé tant que l'écran n'y a pas été essayé (même règle que la navigation fluide). */
+  storyStickers: Platform.OS !== 'android',
 } as const;
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
