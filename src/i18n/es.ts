@@ -1051,7 +1051,7 @@ export const es: Dict = {
     v20importTitle: "Importar un vídeo, sin esperar",
     v20importText: "Primero eliges el fragmento que quieres, 25 segundos como máximo. Reiz solo prepara ese, aunque el vídeo dure varios minutos.",
     v21stickersTitle: 'Stickers para tu historia',
-    v21stickersText: 'En «Compartir en historia», desliza a la derecha: tu sesión, tu semana o tu racha en un sticker para pegar sobre tu propia foto.',
+    v21stickersText: 'Al publicar, tu sesión llega en un sticker: un toque hacia Instagram y lo pegas sobre tu propia foto.',
     v21calendarTitle: 'Tu mes en un sticker',
     v21calendarText: 'El calendario de tu perfil también se pega en tu historia, con una llama por cada semana completada.',
     v19rhythmTitle: "Recordatorios a tu ritmo",

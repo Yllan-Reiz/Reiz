@@ -1051,7 +1051,7 @@ export const en: Dict = {
     v20importTitle: "Import a video without the wait",
     v20importText: "You first pick the part to keep, 25 seconds at most. Reiz only prepares that part, even if the video runs for several minutes.",
     v21stickersTitle: 'Stickers for your story',
-    v21stickersText: 'In "Share to story", swipe right: your session, your week or your streak as a sticker to paste on your own photo.',
+    v21stickersText: 'After you post, your session comes as a sticker: one tap to Instagram, then paste it on your own photo.',
     v21calendarTitle: 'Your month in one sticker',
     v21calendarText: 'Your profile calendar goes on your story too, with a flame for every week you kept.',
     v19rhythmTitle: "Reminders that follow your rhythm",

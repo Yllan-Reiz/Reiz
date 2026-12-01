@@ -1052,7 +1052,7 @@ export const fr = {
     v20importTitle: "Importer une vidéo, sans attendre",
     v20importText: "Tu choisis d'abord le passage à garder, 25 secondes au plus. Reiz ne prépare que celui-là, même si la vidéo dure plusieurs minutes.",
     v21stickersTitle: 'Des stickers pour ta story',
-    v21stickersText: "Dans « Partager en story », glisse vers la droite : ta séance, ta semaine ou ta série en sticker, à coller sur ta propre photo.",
+    v21stickersText: "Après « Publier », ta séance arrive en sticker : un geste vers Instagram, et tu le colles sur ta propre photo.",
     v21calendarTitle: 'Ton mois en un sticker',
     v21calendarText: 'Le calendrier de ton profil se colle aussi sur ta story, avec une flamme par semaine tenue.',
     v19rhythmTitle: "Des rappels à ton rythme",

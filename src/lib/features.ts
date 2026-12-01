@@ -149,10 +149,13 @@ export const FEATURES = {
    *  Après « Publier », au lieu du retour direct au fil : « Séance postée », le sticker en grand sur sa photo, un bouton
    *  « Story Instagram » (copie le sticker puis ouvre Instagram, il reste à coller) et « Terminé ». Aucune question
    *  posée. Ne remplace que le retour silencieux : premier post, duo et défi gardent leur fenêtre.
-   *  ESSAI : ici, seulement au simulateur (`__DEV__`). Dans l'app publiée, seuls les comptes de CELEBRATION_TESTERS
-   *  le voient (voir `celebrationOn` plus bas). Pour l'ouvrir à tous une fois validé par Yllan : remplacer par
-   *  `Platform.OS !== 'android'`. Dans le code, toujours passer par `celebrationOn(pseudo)`, jamais par cette ligne. */
-  postCelebration: __DEV__ && Platform.OS !== 'android',
+   *  OUVERT À TOUS SUR IPHONE le 01/12/2026 à midi, à la demande de Yllan (« Oui, à tous »), après un essai sur son
+   *  seul compte le matin. Au moment de l'ouverture, ni le parcours après une vraie publication ni l'ouverture
+   *  d'Instagram n'avaient été vus sur un vrai iPhone : à surveiller dans `events` (story_open avec celebrate,
+   *  celebrate_close, sticker_instagram). Trop de fermetures immédiates = l'écran lasse, comme la question du 19/11.
+   *  Pour le recouper à quelques comptes : remettre `__DEV__ && Platform.OS !== 'android'` (CELEBRATION_TESTERS reste).
+   *  Dans le code, toujours passer par `celebrationOn(pseudo)`, jamais par cette ligne. */
+  postCelebration: Platform.OS !== 'android',
 } as const;
 
 /** Les comptes qui essaient l'écran de fin de séance dans l'app publiée (01/12/2026 : Yllan seul, à sa demande). */

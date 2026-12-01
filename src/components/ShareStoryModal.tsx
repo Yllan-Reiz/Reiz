@@ -67,8 +67,24 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
     setOpened(n => n + 1);
     setLinkCopied(false);
     setSaved(false);
-    if (FEATURES.storyStickers) track('story_open', {}, 'story');
+    openedAt.current = Date.now();
+    if (FEATURES.storyStickers) track('story_open', { celebrate }, 'story');
   }, [visible]);
+  // Écran de fin de séance : si les stickers tardent (réseau lent), on n'attend pas plus de 2,5 s devant une carte vide.
+  // Passé ce délai la story s'affiche, et les stickers arriveront à droite sans déplacer l'écran.
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!visible || !celebrate) return;
+    setWaited(false);
+    const id = setTimeout(() => setWaited(true), 2500);
+    return () => clearTimeout(id);
+  }, [visible, celebrate]);
+  // Mesure : combien de temps l'écran de fin de séance reste ouvert, et sur quel onglet on le ferme.
+  const openedAt = useRef(0);
+  const close = () => {
+    if (FEATURES.storyStickers && celebrate) track('celebrate_close', { page, seconds: Math.round((Date.now() - openedAt.current) / 1000) }, 'story');
+    onClose();
+  };
 
   // Vidéo seule (pas de duo côte à côte) et module présent : vraie story vidéo.
   const videoSrc = visible && !!data?.photoUri && isVideo(data.photoUri) && !data.partnerPhotoUri && videoStoryAvailable() ? data.photoUri : null;
@@ -157,17 +173,17 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
   };
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: '#050505', paddingTop: insets.top, paddingBottom: insets.bottom + 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, height: 48 }}>
-          <TouchableOpacity onPress={onClose} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('common.close')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+          <TouchableOpacity onPress={close} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('common.close')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Ionicons name="close" size={24} color="#fff" />
           </TouchableOpacity>
           <Text style={{ flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontFamily: F.bold }}>{celebrate ? t('sticker.postedTitle') : t('post.shareStory')}</Text>
           <View style={{ width: 40 }} />
         </View>
 
-        <StoryPager width={width} resetKey={opened} onPage={setPage} startPage={celebrate ? 1 : 0} hidden={celebrate && stick === undefined}
+        <StoryPager width={width} resetKey={opened} onPage={setPage} startPage={celebrate && !waited ? 1 : 0} hidden={celebrate && stick === undefined && !waited}
           pages={stick ? kinds.map(kd => <StickerPreview key={kd} kind={kd} data={stick} photo={main ?? stickerStill} cardW={cardW} cardH={cardH} />) : []}>
           <View style={{ width: cardW, height: cardH, borderRadius: 22 * k, overflow: 'hidden', backgroundColor: '#0a0a0a' }}>
           {/* Vidéo : elle tourne derrière l'habillage, qui seul est capturé (fond transparent). */}
@@ -232,7 +248,7 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
         </StoryPager>
         <StoryPagerDots kinds={kinds} page={page} />
 
-        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} celebrate={celebrate} onDone={onClose} /> : celebrationOn(data.username) ? (
+        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} celebrate={celebrate} onDone={close} /> : celebrationOn(data.username) ? (
         // Les mêmes boutons que sur les onglets de stickers.
         <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
           <ActionPrimary icon="logo-instagram" label={t('sticker.toInstagram')} busy={busy} busyLabel={videoSrc ? t('story.creatingVideo') : undefined} dim={!ready} disabled={!ready || busy || saving} onPress={share} />
@@ -241,7 +257,7 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
             <ActionSecondary icon="download-outline" label={t('sticker.saveShort')} done={saved} doneLabel={t('sticker.savedShort')} busy={saving} disabled={!ready || busy || saving} onPress={saveStory} />
           </View>
           <ActionHint>{t('sticker.hintStory')}</ActionHint>
-          {celebrate && <ActionDone onPress={onClose} />}
+          {celebrate && <ActionDone onPress={close} />}
         </View>
         ) : (
         <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
