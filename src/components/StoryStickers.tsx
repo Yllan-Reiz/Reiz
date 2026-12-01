@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -103,6 +103,55 @@ export function StoryPagerDots({ kinds, page }: { kinds: StickerKind[]; page: nu
   );
 }
 
+// Les boutons du bas, les mêmes sur tous les onglets (story et stickers) : un bouton blanc, deux boutons sombres côte à
+// côte, une phrase courte, et « Terminé » sur l'écran de fin de séance.
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+export function ActionPrimary({ icon, label, busy, busyLabel, disabled, dim, onPress }: { icon: IconName; label: string; busy?: boolean; busyLabel?: string; disabled?: boolean; dim?: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85} disabled={disabled} accessibilityRole="button"
+      style={{ backgroundColor: dim ? '#1e1e1e' : '#fff', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+      {busy || dim ? (
+        <>
+          <ActivityIndicator color={dim ? '#888' : '#000'} />
+          {!!busyLabel && !dim && <Text style={{ color: '#000', fontSize: 15, fontFamily: F.extrabold }}>{busyLabel}</Text>}
+        </>
+      ) : (
+        <>
+          <Ionicons name={icon} size={18} color="#000" />
+          <Text style={{ color: '#000', fontSize: 15, fontFamily: F.extrabold }}>{label}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+export function ActionSecondary({ icon, label, done, doneLabel, busy, disabled, onPress }: { icon: IconName; label: string; done?: boolean; doneLabel?: string; busy?: boolean; disabled?: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.85} disabled={disabled} accessibilityRole="button"
+      style={{ flex: 1, backgroundColor: '#141414', borderWidth: 1, borderColor: '#262626', borderRadius: 16, padding: 13, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 7 }}>
+      {busy ? <ActivityIndicator color="#fff" /> : (
+        <>
+          <Ionicons name={done ? 'checkmark' : icon} size={17} color="#fff" />
+          <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold }} numberOfLines={1}>{done && doneLabel ? doneLabel : label}</Text>
+        </>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+export function ActionHint({ children }: { children: string }) {
+  return <Text style={{ color: '#8a8a8a', fontSize: 12, fontFamily: F.regular, textAlign: 'center', lineHeight: 17, marginTop: 10 }} numberOfLines={2}>{children}</Text>;
+}
+
+export function ActionDone({ onPress }: { onPress?: () => void }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.7} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 24 }}>
+      <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{t('sticker.done')}</Text>
+    </TouchableOpacity>
+  );
+}
+
 /** Taille du sticker fabriqué : 2 fois l'échelle d'une story de 360, soit 6 pixels par unité sur un iPhone. */
 const K_SHOT = 2;
 
@@ -183,36 +232,13 @@ export function StickerActions({ kind, data, minHeight, celebrate, onDone }: { k
       {celebrationOn(data.username) && canCopy ? (
         // Écran de fin de séance et nouveau partage : Instagram d'abord, puis Copier et Enregistrer côte à côte.
         <>
-          <TouchableOpacity onPress={toInstagram} activeOpacity={0.85} disabled={!!busy} accessibilityRole="button"
-            style={{ backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
-            {busy === 'copy' ? <ActivityIndicator color="#000" /> : (
-              <>
-                <Ionicons name="logo-instagram" size={18} color="#000" />
-                <Text style={{ color: '#000', fontSize: 15, fontFamily: F.extrabold }}>{t('sticker.toInstagram')}</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <ActionPrimary icon="logo-instagram" label={t('sticker.toInstagram')} busy={busy === 'copy'} disabled={!!busy} onPress={toInstagram} />
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-            {([['copy', copy, 'copy-outline', t('sticker.copyShort'), t('sticker.copiedShort')], ['save', save, 'download-outline', t('sticker.saveShort'), t('sticker.savedShort')]] as const).map(([id, run, icon, label, doneLabel]) => (
-              <TouchableOpacity key={id} onPress={run} activeOpacity={0.85} disabled={!!busy} accessibilityRole="button"
-                style={{ flex: 1, backgroundColor: '#141414', borderWidth: 1, borderColor: '#262626', borderRadius: 16, padding: 13, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 7 }}>
-                {busy === id && id === 'save' ? <ActivityIndicator color="#fff" /> : (
-                  <>
-                    <Ionicons name={done === id ? 'checkmark' : icon} size={17} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold }} numberOfLines={1}>{done === id ? doneLabel : label}</Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            ))}
+            <ActionSecondary icon="copy-outline" label={t('sticker.copyShort')} done={done === 'copy'} doneLabel={t('sticker.copiedShort')} disabled={!!busy} onPress={copy} />
+            <ActionSecondary icon="download-outline" label={t('sticker.saveShort')} done={done === 'save'} doneLabel={t('sticker.savedShort')} busy={busy === 'save'} disabled={!!busy} onPress={save} />
           </View>
-          <Text style={{ color: '#8a8a8a', fontSize: 12, fontFamily: F.regular, textAlign: 'center', lineHeight: 17, marginTop: 10 }} numberOfLines={2}>
-            {done === 'save' ? t('sticker.hintSaved') : t('sticker.hintInstagram')}
-          </Text>
-          {celebrate && (
-            <TouchableOpacity onPress={onDone} activeOpacity={0.7} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 24 }}>
-              <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{t('sticker.done')}</Text>
-            </TouchableOpacity>
-          )}
+          <ActionHint>{done === 'save' ? t('sticker.hintSaved') : t('sticker.hintInstagram')}</ActionHint>
+          {celebrate && <ActionDone onPress={onDone} />}
         </>
       ) : (
         <>

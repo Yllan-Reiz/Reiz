@@ -12,9 +12,11 @@ import { APP_STORE_URL } from '../constants';
 import { isVideo } from '../lib/storage';
 import { currentInviteLink } from '../lib/invites';
 import { videoStill } from '../lib/videoTools';
-import { FEATURES } from '../lib/features';
+import { FEATURES, celebrationOn } from '../lib/features';
+import { galleryAvailable, saveToGallery } from '../lib/saveToGallery';
+import { clipboard } from './InviteCard';
 import { track } from '../lib/track';
-import { StoryPager, StoryPagerDots, StickerPreview, StickerActions, useStickerData } from './StoryStickers';
+import { StoryPager, StoryPagerDots, StickerPreview, StickerActions, useStickerData, ActionPrimary, ActionSecondary, ActionHint, ActionDone } from './StoryStickers';
 import { F } from '../styles';
 import { t, tp } from '../i18n';
 
@@ -56,10 +58,15 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
   const [page, setPage] = useState(0);
   const [opened, setOpened] = useState(0);
   const [bottomH, setBottomH] = useState(0);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   useEffect(() => {
     if (!visible) return;
     setPage(0);
     setOpened(n => n + 1);
+    setLinkCopied(false);
+    setSaved(false);
     if (FEATURES.storyStickers) track('story_open', {}, 'story');
   }, [visible]);
 
@@ -80,7 +87,8 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
 
   // La carte garde toujours le ratio 9:16 et tient dans l'écran, boutons compris.
   // Avec les stickers, 44 points de plus sont pris sous la carte (nom du modèle et points du défilement).
-  const maxH = height - insets.top - insets.bottom - (FEATURES.storyStickers ? 314 : 270);
+  // Avec les boutons alignés (comptes d'essai), le bas est plus court hors écran de fin de séance : la carte en profite.
+  const maxH = height - insets.top - insets.bottom - (!FEATURES.storyStickers ? 270 : celebrationOn(data.username) && !celebrate ? 284 : 314);
   const cardW = Math.min(width - 48, maxH * 9 / 16);
   const cardH = cardW * 16 / 9;
   const k = cardW / 360; // tout est dessiné pour 360 de large, puis mis à l'échelle
@@ -117,6 +125,36 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
   const shortLink = link.replace(/^https?:\/\//, '');
   // La feuille de partage iOS propose « Copier » : seule façon de copier sans module natif en plus.
   const copyLink = () => { Share.share({ message: link }).catch(() => {}); };
+
+  // Onglet Story aligné sur les stickers (01/12/2026, demande de Yllan : « que ça soit comme les autres ») : le lien se
+  // copie d'un geste, et la story s'enregistre dans les photos comme un sticker.
+  const copyLinkNow = async () => {
+    const c = clipboard();
+    if (!c?.setStringAsync) { copyLink(); return; }
+    try { await c.setStringAsync(link); Haptics.selectionAsync().catch(() => {}); setLinkCopied(true); } catch { copyLink(); }
+  };
+  const saveStory = async () => {
+    if (busy || saving) return;
+    if (!galleryAvailable()) { share(); return; }
+    setSaving(true);
+    try {
+      const shot = await captureRef(ref, { format: 'png', quality: 1, width: 1080, height: 1920, result: 'tmpfile' });
+      // Séance en vidéo : l'habillage est posé sur la vidéo, comme pour le partage.
+      const uri = videoSrc ? await composeVideoStory(videoSrc, shot) : shot;
+      const res = await saveToGallery(uri);
+      if (res === 'saved') {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        track('story_save', { video: !!videoSrc }, 'story');
+        setSaved(true);
+      } else {
+        Alert.alert(t('common.error'), res === 'denied' ? t('journey.denied') : t('story.failed'));
+      }
+    } catch {
+      Alert.alert(t('common.error'), t('story.failed'));
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
@@ -194,7 +232,18 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
         </StoryPager>
         <StoryPagerDots kinds={kinds} page={page} />
 
-        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} celebrate={celebrate} onDone={onClose} /> : (
+        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} celebrate={celebrate} onDone={onClose} /> : celebrationOn(data.username) ? (
+        // Les mêmes boutons que sur les onglets de stickers.
+        <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
+          <ActionPrimary icon="logo-instagram" label={t('sticker.toInstagram')} busy={busy} busyLabel={videoSrc ? t('story.creatingVideo') : undefined} dim={!ready} disabled={!ready || busy || saving} onPress={share} />
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+            <ActionSecondary icon="link" label={t('sticker.copyLink')} done={linkCopied} doneLabel={t('sticker.copiedShort')} onPress={copyLinkNow} />
+            <ActionSecondary icon="download-outline" label={t('sticker.saveShort')} done={saved} doneLabel={t('sticker.savedShort')} busy={saving} disabled={!ready || busy || saving} onPress={saveStory} />
+          </View>
+          <ActionHint>{t('sticker.hintStory')}</ActionHint>
+          {celebrate && <ActionDone onPress={onClose} />}
+        </View>
+        ) : (
         <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
           <TouchableOpacity onPress={share} activeOpacity={0.85} disabled={!ready || busy}
             style={{ backgroundColor: ready ? '#fff' : '#1e1e1e', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>

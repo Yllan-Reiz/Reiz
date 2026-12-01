@@ -941,6 +941,8 @@ export const es: Dict = {
     nameWeek: 'Semana completada',
     nameStreak: 'Racha',
     nameSession: 'Sesión',
+    copyLink: 'Copiar enlace',
+    hintStory: 'Para una historia con enlace, pega tu enlace en el sticker «Enlace».',
     postedTitle: 'Sesión publicada',
     toInstagram: 'Historia de Instagram',
     copyShort: 'Copiar',

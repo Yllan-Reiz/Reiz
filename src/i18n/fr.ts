@@ -942,6 +942,8 @@ export const fr = {
     nameWeek: 'Semaine validée',
     nameStreak: 'Série',
     nameSession: 'Séance',
+    copyLink: 'Copier le lien',
+    hintStory: 'Pour une story cliquable, colle ton lien dans le sticker « Lien ».',
     postedTitle: 'Séance postée',
     toInstagram: 'Story Instagram',
     copyShort: 'Copier',
