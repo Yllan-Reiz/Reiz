@@ -42,7 +42,9 @@ export type StoryData = {
 // (l'API de partage en story n'accepte que des images et des couleurs). Le seul élément cliquable
 // est le sticker « Lien » d'Instagram, que la personne ajoute elle-même : la carte lui laisse donc
 // la place en bas, et l'écran lui donne son lien d'invitation à coller dedans.
-export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; data: StoryData | null; onClose: () => void }) {
+// `celebrate` : l'écran de fin de séance (FEATURES.postCelebration). Le même écran, ouvert sur le premier sticker au lieu
+// de la story photo, titré « Séance postée », avec « Terminé ».
+export function ShareStoryModal({ visible, data, onClose, celebrate = false }: { visible: boolean; data: StoryData | null; onClose: () => void; celebrate?: boolean }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const ref = useRef<ViewShot>(null);
@@ -123,11 +125,11 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
           <TouchableOpacity onPress={onClose} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={t('common.close')} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
             <Ionicons name="close" size={24} color="#fff" />
           </TouchableOpacity>
-          <Text style={{ flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontFamily: F.bold }}>{t('post.shareStory')}</Text>
+          <Text style={{ flex: 1, textAlign: 'center', color: '#fff', fontSize: 16, fontFamily: F.bold }}>{celebrate ? t('sticker.postedTitle') : t('post.shareStory')}</Text>
           <View style={{ width: 40 }} />
         </View>
 
-        <StoryPager width={width} resetKey={opened} onPage={setPage}
+        <StoryPager width={width} resetKey={opened} onPage={setPage} startPage={celebrate ? 1 : 0} hidden={celebrate && stick === undefined}
           pages={stick ? kinds.map(kd => <StickerPreview key={kd} kind={kd} data={stick} photo={main ?? stickerStill} cardW={cardW} cardH={cardH} />) : []}>
           <View style={{ width: cardW, height: cardH, borderRadius: 22 * k, overflow: 'hidden', backgroundColor: '#0a0a0a' }}>
           {/* Vidéo : elle tourne derrière l'habillage, qui seul est capturé (fond transparent). */}
@@ -192,7 +194,7 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
         </StoryPager>
         <StoryPagerDots kinds={kinds} page={page} />
 
-        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} /> : (
+        {stick && page > 0 && kinds[page - 1] ? <StickerActions kind={kinds[page - 1]} data={stick} minHeight={bottomH} celebrate={celebrate} onDone={onClose} /> : (
         <View style={{ paddingHorizontal: 24 }} onLayout={e => setBottomH(e.nativeEvent.layout.height)}>
           <TouchableOpacity onPress={share} activeOpacity={0.85} disabled={!ready || busy}
             style={{ backgroundColor: ready ? '#fff' : '#1e1e1e', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>

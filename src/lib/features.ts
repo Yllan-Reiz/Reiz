@@ -145,7 +145,24 @@ export const FEATURES = {
    *  ~/Desktop/Projet-Reiz/Reiz/design/stickers-story.
    *  ANDROID : coupé tant que l'écran n'y a pas été essayé (même règle que la navigation fluide). */
   storyStickers: Platform.OS !== 'android',
+  /** Écran de fin de séance (01/12/2026, d'après Hevy, dont l'écran de fin de séance EST le visuel à partager).
+   *  Après « Publier », au lieu du retour direct au fil : « Séance postée », le sticker en grand sur sa photo, un bouton
+   *  « Story Instagram » (copie le sticker puis ouvre Instagram, il reste à coller) et « Terminé ». Aucune question
+   *  posée. Ne remplace que le retour silencieux : premier post, duo et défi gardent leur fenêtre.
+   *  ESSAI : ici, seulement au simulateur (`__DEV__`). Dans l'app publiée, seuls les comptes de CELEBRATION_TESTERS
+   *  le voient (voir `celebrationOn` plus bas). Pour l'ouvrir à tous une fois validé par Yllan : remplacer par
+   *  `Platform.OS !== 'android'`. Dans le code, toujours passer par `celebrationOn(pseudo)`, jamais par cette ligne. */
+  postCelebration: __DEV__ && Platform.OS !== 'android',
 } as const;
+
+/** Les comptes qui essaient l'écran de fin de séance dans l'app publiée (01/12/2026 : Yllan seul, à sa demande). */
+export const CELEBRATION_TESTERS = ['yllan'];
+
+/** Vrai si ce compte a l'écran de fin de séance et le bouton « Story Instagram ». Jamais sur Android pour l'instant. */
+export function celebrationOn(username?: string | null): boolean {
+  if (Platform.OS === 'android') return false;
+  return FEATURES.postCelebration || (!!username && CELEBRATION_TESTERS.includes(username.toLowerCase()));
+}
 
 /** Fil de découverte : en dessous de ce nombre d'amis acceptés, tout le monde ; au-dessus, seulement des amis d'amis. */
 export const DISCOVER_MAX_FRIENDS = 5;

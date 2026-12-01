@@ -28,7 +28,7 @@ import { loadTodayMoment, lateMinutes, ON_TIME_MIN, TodayMoment, MomentKind } fr
 import { s, F } from '../styles';
 import { t, tp, unitLabel, isRTL } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
-import { FEATURES } from '../lib/features';
+import { FEATURES, celebrationOn } from '../lib/features';
 import { choose } from '../lib/choose';
 import { makeBlurhash } from '../lib/blurhash';
 
@@ -113,6 +113,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
   const [caption, setCaption] = useState('');
   // Après publication : proposition de partager la progression en story Instagram.
   const [story, setStory] = useState<StoryData | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
   // Objectif que ce post vient de faire gagner : l'écran « Objectif atteint » remplace le simple « Publié ».
   const [done, setDone] = useState<{ objective: DoneObjective; story: StoryData } | null>(null);
   const [journeyId, setJourneyId] = useState<string | null>(null);
@@ -597,7 +598,13 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       // Essai du 19/11/2026 : « Partager en story ? » revenait après chaque séance. La fenêtre ne s'ouvre plus que
       // lorsqu'elle a quelque chose à dire : le premier post, un duo, d'autres objectifs avancés, un défi à proposer.
       // Sinon retour direct au fil, où la séance est déjà en haut (la story reste dans le menu du post).
-      if (FEATURES.rareStoryPrompt && postCount !== 1 && postCount !== null && tagged.length === 0 && !alsoNote && !rival) { onPublish(); return; }
+      if (FEATURES.rareStoryPrompt && postCount !== 1 && postCount !== null && tagged.length === 0 && !alsoNote && !rival) {
+        // Écran de fin de séance (essai, FEATURES.postCelebration) : à la place du retour silencieux au fil, la séance
+        // en sticker, prête à partir en story. Fermé : retour au fil comme avant.
+        if (celebrationOn(me?.username)) { setCelebrate(true); setStory(storyData); return; }
+        onPublish();
+        return;
+      }
       Alert.alert(title, alsoNote ? `${alsoNote}\n\n${message}` : message, [
         ...(rival ? [{ text: t('duelCard.challengeThisWeek', { name: rival.full_name.split(' ')[0] }), onPress: async () => {
           const err = await proposeDuel(rival.id);
@@ -912,7 +919,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
             : <Text style={s.ctaText}>{t('post.publish')}</Text>}
         </TouchableOpacity>
       </View>
-      <ShareStoryModal visible={!!story} data={story} onClose={() => { setStory(null); onPublish(); }} />
+      <ShareStoryModal visible={!!story} data={story} celebrate={celebrate} onClose={() => { setStory(null); setCelebrate(false); onPublish(); }} />
       <ObjectiveDoneModal
         objective={done?.objective ?? null}
         onJourney={() => { const id = done?.objective.id ?? null; setDone(null); setJourneyId(id); }}

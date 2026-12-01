@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Alert, Linking } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 import { clipboard } from './InviteCard';
 import { StorySticker, stickerName } from './StorySticker';
-import { FEATURES } from '../lib/features';
+import { FEATURES, celebrationOn } from '../lib/features';
 import { currentUser } from '../lib/supabase';
 import { galleryAvailable, saveToGallery } from '../lib/saveToGallery';
 import { loadStickerData, type StickerData, type StickerKind } from '../lib/stickers';
@@ -21,19 +21,19 @@ import { t } from '../i18n';
 // copie (puis se colle sur sa propre story, dans Instagram ou Snapchat) ou s'enregistre dans les photos.
 // Le dessin est dans StorySticker.tsx, les chiffres dans lib/stickers.ts.
 
-/** Les chiffres des stickers, relus à chaque ouverture. `null` : pas encore là, ou rien à proposer. */
-export function useStickerData(visible: boolean, username?: string, caption?: string | null): StickerData | null {
-  const [data, setData] = useState<StickerData | null>(null);
+/** Les chiffres des stickers, relus à chaque ouverture. `undefined` : pas encore là. `null` : rien à proposer. */
+export function useStickerData(visible: boolean, username?: string, caption?: string | null): StickerData | null | undefined {
+  const [data, setData] = useState<StickerData | null | undefined>(FEATURES.storyStickers ? undefined : null);
   useEffect(() => {
     if (!visible || !FEATURES.storyStickers) return;
     let alive = true;
     (async () => {
       const user = await currentUser();
-      if (!user) return;
+      if (!user) { if (alive) setData(null); return; }
       const d = await loadStickerData(user.id, username);
       if (d) d.load = parseLoad(caption);
       if (alive) setData(d && d.kinds.length ? d : null);
-    })().catch(() => {});
+    })().catch(() => { if (alive) setData(null); });
     return () => { alive = false; };
   }, [visible, username, caption]);
   return data;
@@ -42,14 +42,26 @@ export function useStickerData(visible: boolean, username?: string, caption?: st
 /**
  * Le défilement. `children` : la carte de la story photo (première page). `pages` : les aperçus des stickers.
  * Interrupteur éteint : la carte seule, centrée, exactement comme avant.
+ * `startPage` : la page montrée à l'ouverture (1 = le premier sticker, pour l'écran de fin de séance) ; `hidden` cache
+ * le tout tant que les stickers ne sont pas là, pour ne pas voir la story photo passer avant.
  */
-export function StoryPager({ width, pages, resetKey, onPage, children }: { width: number; pages: ReactNode[]; resetKey: number; onPage: (i: number) => void; children: ReactNode }) {
+export function StoryPager({ width, pages, resetKey, onPage, startPage = 0, hidden = false, children }: { width: number; pages: ReactNode[]; resetKey: number; onPage: (i: number) => void; startPage?: number; hidden?: boolean; children: ReactNode }) {
   const [h, setH] = useState(0);
+  const ref = useRef<ScrollView>(null);
+  const jumped = useRef(false);
+  useEffect(() => { jumped.current = false; }, [resetKey]);
   if (!FEATURES.storyStickers) return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{children}</View>;
   const page = { width, height: h || undefined, alignItems: 'center' as const, justifyContent: 'center' as const };
   return (
-    <ScrollView key={resetKey} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEnabled={pages.length > 0} bounces={pages.length > 0}
-      style={{ flex: 1 }} onLayout={e => setH(e.nativeEvent.layout.height)}
+    <ScrollView ref={ref} key={resetKey} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEnabled={pages.length > 0} bounces={pages.length > 0}
+      style={{ flex: 1, opacity: hidden ? 0 : 1 }} onLayout={e => setH(e.nativeEvent.layout.height)}
+      onContentSizeChange={w => {
+        // Les stickers viennent d'arriver : on se place sur la page de départ, une seule fois par ouverture.
+        if (!startPage || jumped.current || w < width * (startPage + 1)) return;
+        jumped.current = true;
+        ref.current?.scrollTo({ x: width * startPage, animated: false });
+        onPage(startPage);
+      }}
       onMomentumScrollEnd={e => onPage(Math.round(e.nativeEvent.contentOffset.x / width))}>
       <View style={page}>{children}</View>
       {pages.map((p, i) => <View key={i} style={page}>{p}</View>)}
@@ -95,7 +107,7 @@ export function StoryPagerDots({ kinds, page }: { kinds: StickerKind[]; page: nu
 const K_SHOT = 2;
 
 /** Les boutons d'un sticker. `minHeight` : la hauteur des boutons de la story photo, pour que la carte ne bouge pas d'une page à l'autre. */
-export function StickerActions({ kind, data, minHeight }: { kind: StickerKind; data: StickerData; minHeight: number }) {
+export function StickerActions({ kind, data, minHeight, celebrate, onDone }: { kind: StickerKind; data: StickerData; minHeight: number; celebrate?: boolean; onDone?: () => void }) {
   const shot = useRef<ViewShot>(null);
   const [busy, setBusy] = useState<null | 'copy' | 'save'>(null);
   const [done, setDone] = useState<null | 'copy' | 'save'>(null);
@@ -116,6 +128,21 @@ export function StickerActions({ kind, data, minHeight }: { kind: StickerKind; d
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       track('sticker_copy', { model: kind }, 'story');
       setDone('copy');
+    } catch { fail(); } finally { setBusy(null); }
+  };
+
+  // Un seul geste vers Instagram (écran de fin de séance) : le sticker est copié, puis Instagram s'ouvre sur l'appareil
+  // photo des stories. Il reste à prendre ou choisir sa photo et à coller. Instagram absent : le sticker reste copié.
+  const toInstagram = async () => {
+    if (busy) return;
+    setBusy('copy');
+    try {
+      const b64 = await captureRef(shot, { format: 'png', quality: 1, result: 'base64' });
+      await clip.setImageAsync(b64);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      track('sticker_instagram', { model: kind, celebrate: !!celebrate }, 'story');
+      setDone('copy');
+      Linking.openURL('instagram://story-camera').catch(() => {});
     } catch { fail(); } finally { setBusy(null); }
   };
 
@@ -153,6 +180,42 @@ export function StickerActions({ kind, data, minHeight }: { kind: StickerKind; d
         </ViewShot>
       </View>
 
+      {celebrationOn(data.username) && canCopy ? (
+        // Écran de fin de séance et nouveau partage : Instagram d'abord, puis Copier et Enregistrer côte à côte.
+        <>
+          <TouchableOpacity onPress={toInstagram} activeOpacity={0.85} disabled={!!busy} accessibilityRole="button"
+            style={{ backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
+            {busy === 'copy' ? <ActivityIndicator color="#000" /> : (
+              <>
+                <Ionicons name="logo-instagram" size={18} color="#000" />
+                <Text style={{ color: '#000', fontSize: 15, fontFamily: F.extrabold }}>{t('sticker.toInstagram')}</Text>
+              </>
+            )}
+          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+            {([['copy', copy, 'copy-outline', t('sticker.copyShort'), t('sticker.copiedShort')], ['save', save, 'download-outline', t('sticker.saveShort'), t('sticker.savedShort')]] as const).map(([id, run, icon, label, doneLabel]) => (
+              <TouchableOpacity key={id} onPress={run} activeOpacity={0.85} disabled={!!busy} accessibilityRole="button"
+                style={{ flex: 1, backgroundColor: '#141414', borderWidth: 1, borderColor: '#262626', borderRadius: 16, padding: 13, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 7 }}>
+                {busy === id && id === 'save' ? <ActivityIndicator color="#fff" /> : (
+                  <>
+                    <Ionicons name={done === id ? 'checkmark' : icon} size={17} color="#fff" />
+                    <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold }} numberOfLines={1}>{done === id ? doneLabel : label}</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={{ color: '#8a8a8a', fontSize: 12, fontFamily: F.regular, textAlign: 'center', lineHeight: 17, marginTop: 10 }} numberOfLines={2}>
+            {done === 'save' ? t('sticker.hintSaved') : t('sticker.hintInstagram')}
+          </Text>
+          {celebrate && (
+            <TouchableOpacity onPress={onDone} activeOpacity={0.7} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 24 }}>
+              <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold }}>{t('sticker.done')}</Text>
+            </TouchableOpacity>
+          )}
+        </>
+      ) : (
+        <>
       {canCopy && (
         <TouchableOpacity onPress={copy} activeOpacity={0.85} disabled={!!busy} accessibilityRole="button"
           style={{ backgroundColor: '#fff', borderRadius: 16, padding: 15, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 }}>
@@ -178,6 +241,8 @@ export function StickerActions({ kind, data, minHeight }: { kind: StickerKind; d
       <Text style={{ color: '#8a8a8a', fontSize: 12, fontFamily: F.regular, textAlign: 'center', lineHeight: 17, marginTop: 12 }}>
         {done === 'copy' ? t('sticker.hintCopied') : done === 'save' ? t('sticker.hintSaved') : canCopy ? t('sticker.hint') : t('sticker.hintSaveOnly')}
       </Text>
+        </>
+      )}
     </View>
   );
 }
