@@ -52,7 +52,7 @@ const WINDOW_TO = 22 * 60;
 const DEFAULT_SESSION = 18 * 60;
 const JITTER = 30;
 // Un envoi raté est réessayé à chaque passage pendant 30 minutes après l'heure prévue. Heure prévue au plus tard à
-// 22 h : le dernier essai tombe avant 22 h 30, le début des heures calmes.
+// 22 h : le dernier essai tombe avant 22 h 30 (les heures calmes des notifications d'amis commencent à minuit depuis le 01/12).
 const RETRY_MS = 30 * 60 * 1000;
 const BUNDLE_ID = 'com.yllan.reiz';
 /** Marque d'une carte « semaine » dans live_activity_runs.author_name (les cartes du duo y mettent le prénom de l'ami). */

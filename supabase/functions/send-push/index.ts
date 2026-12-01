@@ -24,11 +24,13 @@ const THROTTLE_MIN = 10;
 // Moins de notifications, et des meilleures (chantier 4 du 30/10/2026, d'après le back-office : 4 par jour en
 // moyenne, un record à 36, 1 sur 5 la nuit, près d'un « X a posté » sur 3 moins d'une heure après le précédent).
 // La ligne reste toujours dans l'Activité et compte dans la pastille : seule la sonnerie est retenue.
-//   heures calmes  22 h 30 à 7 h 30 à l'heure de celui qui reçoit (users.timezone), sauf le duo (une heure pour poster)
+//   heures calmes  minuit à 7 h 30 à l'heure de celui qui reçoit (users.timezone), sauf le duo (une heure pour poster)
 //   regroupement   un post d'ami moins de 45 min après un autre QUI A SONNÉ ne sonne pas ; le suivant dit « et 2 autres posts »
 //   plafond        au-delà de 8 notifications dans sa journée, posts d'amis, réactions et « à la salle » ne sonnent plus
 //                  (commentaires, réponses, demandes d'ami, défis et duos sonnent toujours)
-const QUIET_FROM = 22 * 60 + 30;
+// 01/12/2026 (Yllan) : les heures calmes commencent à minuit. Avant : 22 h 30. 24 h = minuit, la condition
+// « minutes >= QUIET_FROM » ne vaut donc jamais : seul le créneau de minuit à QUIET_TO reste silencieux.
+const QUIET_FROM = 24 * 60;
 const QUIET_TO = 7 * 60 + 30;
 const FRIEND_POST_GAP_MIN = 45;
 // Deux amis qui postent presque en même temps : le premier n'a pas encore fini de sonner quand le second arrive.
