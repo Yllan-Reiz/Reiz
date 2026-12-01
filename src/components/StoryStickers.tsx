@@ -11,6 +11,7 @@ import { FEATURES } from '../lib/features';
 import { currentUser } from '../lib/supabase';
 import { galleryAvailable, saveToGallery } from '../lib/saveToGallery';
 import { loadStickerData, type StickerData, type StickerKind } from '../lib/stickers';
+import { parseLoad } from '../lib/load';
 import { track } from '../lib/track';
 import { F } from '../styles';
 import { t } from '../i18n';
@@ -21,7 +22,7 @@ import { t } from '../i18n';
 // Le dessin est dans StorySticker.tsx, les chiffres dans lib/stickers.ts.
 
 /** Les chiffres des stickers, relus à chaque ouverture. `null` : pas encore là, ou rien à proposer. */
-export function useStickerData(visible: boolean, username?: string): StickerData | null {
+export function useStickerData(visible: boolean, username?: string, caption?: string | null): StickerData | null {
   const [data, setData] = useState<StickerData | null>(null);
   useEffect(() => {
     if (!visible || !FEATURES.storyStickers) return;
@@ -30,10 +31,11 @@ export function useStickerData(visible: boolean, username?: string): StickerData
       const user = await currentUser();
       if (!user) return;
       const d = await loadStickerData(user.id, username);
+      if (d) d.load = parseLoad(caption);
       if (alive) setData(d && d.kinds.length ? d : null);
     })().catch(() => {});
     return () => { alive = false; };
-  }, [visible, username]);
+  }, [visible, username, caption]);
   return data;
 }
 
@@ -142,8 +144,10 @@ export function StickerActions({ kind, data, minHeight }: { kind: StickerKind; d
 
   return (
     <View style={{ paddingHorizontal: 24, minHeight }}>
-      {/* Le sticker en grand, hors de l'écran : c'est lui qui devient l'image (fond transparent), pas l'aperçu. */}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0 }}>
+      {/* Le sticker en grand, hors de l'écran : c'est lui qui devient l'image (fond transparent), pas l'aperçu.
+          Largeur fixée très large : sans elle, il héritait de la largeur de l'écran et le texte le plus long était coupé
+          (« SÉANCES EN NOVE... » sur l'iPhone de Yllan, le 01/12/2026). */}
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: 'absolute', left: -4000, top: 0, width: 3000, alignItems: 'flex-start' }}>
         <ViewShot ref={shot} style={{ backgroundColor: 'transparent' }}>
           <StorySticker kind={kind} data={data} k={K_SHOT} />
         </ViewShot>

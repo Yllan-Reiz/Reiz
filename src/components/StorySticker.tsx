@@ -1,15 +1,18 @@
+import { type ReactNode } from 'react';
 import { View, Text, Image, type TextStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { FLAME_RED } from './FlameBadge';
 import { DAY_LETTERS } from '../constants';
 import { F } from '../styles';
-import { t, tp } from '../i18n';
+import { t, tp, formatNumber } from '../i18n';
 import { monthName, monthTitle, ordinalSuffix, type StickerData, type StickerKind } from '../lib/stickers';
 
 // Le dessin des stickers de story (01/12/2026). Aucun fond : du blanc posé sur la photo de la personne.
 // La voix est celle de l'app (DESIGN.md) : chiffres en Inter Black serré, l'unité plus petite et plus grise à côté,
 // étiquettes en petites capitales comme les bulles de statistiques du profil, calendrier repris du profil
 // (pastille blanche numérotée par jour de séance, flamme au bout des semaines validées). Pas d'émoji.
+// Les textes ne suivent pas la taille de police réglée dans le téléphone (allowFontScaling) : un sticker est une image,
+// la même pour tout le monde.
 // Tout est dessiné pour une story de 360 de large, puis multiplié par `k` : le même composant sert à l'aperçu
 // (petit) et à l'image copiée (grand).
 // Maquette de référence : ~/Desktop/Projet-Reiz/Reiz/design/stickers-story.
@@ -36,7 +39,7 @@ const num = (k: number, size: number): TextStyle => ({
 
 function Label({ k, children, size = 10 }: { k: number; children: string; size?: number }) {
   return (
-    <Text style={{ color: SOFT, fontFamily: F.bold, fontSize: size * k, letterSpacing: 0.9 * k, textTransform: 'uppercase', textAlign: 'center', ...shadow(k), marginTop: (4 - ROOM) * k }} numberOfLines={1}>
+    <Text allowFontScaling={false} style={{ color: SOFT, fontFamily: F.bold, fontSize: size * k, letterSpacing: 0.9 * k, textTransform: 'uppercase', textAlign: 'center', ...shadow(k), marginTop: (4 - ROOM) * k }} numberOfLines={1}>
       {children}
     </Text>
   );
@@ -48,11 +51,11 @@ function Stat({ k, value, sup, unit, flame, label, size = 46 }: { k: number; val
     <View style={{ alignItems: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-          <Text style={num(k, size)}>
+          <Text allowFontScaling={false} style={num(k, size)}>
             {value}
-            {!!unit && <Text style={{ fontFamily: F.extrabold, fontSize: size * 0.54 * k, letterSpacing: -0.03 * size * 0.54 * k, color: 'rgba(255,255,255,0.72)' }}>{` ${unit}`}</Text>}
+            {!!unit && <Text allowFontScaling={false} style={{ fontFamily: F.extrabold, fontSize: size * 0.54 * k, letterSpacing: -0.03 * size * 0.54 * k, color: 'rgba(255,255,255,0.72)' }}>{` ${unit}`}</Text>}
           </Text>
-          {!!sup && <Text style={{ ...num(k, size * 0.4), letterSpacing: -0.2 * k, paddingRight: ROOM * k, marginTop: (size * 0.1 - ROOM) * k, marginLeft: (2 - ROOM) * k }}>{sup}</Text>}
+          {!!sup && <Text allowFontScaling={false} style={{ ...num(k, size * 0.4), letterSpacing: -0.2 * k, paddingRight: ROOM * k, marginTop: (size * 0.1 - ROOM) * k, marginLeft: (2 - ROOM) * k }}>{sup}</Text>}
         </View>
         {flame && <Ionicons name="flame" size={size * 0.66 * k} color={FLAME_RED} style={{ marginLeft: 6 * k }} />}
       </View>
@@ -62,12 +65,21 @@ function Stat({ k, value, sup, unit, flame, label, size = 46 }: { k: number; val
 }
 
 function Wordmark({ k, h }: { k: number; h: number }) {
-  return <Image source={WORDMARK} style={{ width: h * RATIO * k, height: h * k }} resizeMode="contain" />;
+  // L'ombre du logo : deux copies noires décalées dessous, qui suivent la forme des lettres. L'ombre d'une image
+  // (shadowOpacity) sortait en rectangle sur l'image copiée ; sans ombre, le logo disparaissait sur une photo claire.
+  const box = { width: h * RATIO * k, height: h * k };
+  return (
+    <View style={box}>
+      <Image source={WORDMARK} style={{ ...box, position: 'absolute', top: 2.4 * k, tintColor: '#000', opacity: 0.1 }} resizeMode="contain" />
+      <Image source={WORDMARK} style={{ ...box, position: 'absolute', top: 1 * k, tintColor: '#000', opacity: 0.22 }} resizeMode="contain" />
+      <Image source={WORDMARK} style={box} resizeMode="contain" />
+    </View>
+  );
 }
 
 function Handle({ k, username }: { k: number; username?: string }) {
   if (!username) return null;
-  return <Text style={{ color: SOFT, fontFamily: F.semibold, fontSize: 12 * k, letterSpacing: -0.1 * k, ...shadow(k) }} numberOfLines={1}>@{username}</Text>;
+  return <Text allowFontScaling={false} style={{ color: SOFT, fontFamily: F.semibold, fontSize: 12 * k, letterSpacing: -0.1 * k, ...shadow(k) }} numberOfLines={1}>@{username}</Text>;
 }
 
 /** Le logo, puis le pseudo dessous. */
@@ -83,21 +95,31 @@ function Brand({ k, username }: { k: number; username?: string }) {
 
 const GAP = 15;
 
+const nb = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
+
+/**
+ * Trois chiffres au plus. Quand la légende donne la charge (« 2x3 à 180kg ») : la charge totale, la série la plus
+ * lourde, puis le rang de la séance. Sinon : le rang, la semaine, le mois.
+ */
 function Resume({ data, k }: { data: StickerData; k: number }) {
   const m = data.monthLine;
+  const L = data.load;
+  const stats: ReactNode[] = [];
+  if (L) {
+    // Une seule barre soulevée une fois (« 170kg au bench ») : pas de total à faire, c'est la charge tout court.
+    const single = L.groups.length === 1 && L.top.sets === 1 && L.top.reps === 1;
+    stats.push(<Stat key="load" k={k} value={nb(L.total)} unit={L.unit} label={single ? (L.exercise ?? t('sticker.load')) : t('sticker.totalLoad')} />);
+    if (!single) {
+      const p = { exercise: L.exercise ?? '', weight: nb(L.top.weight), unit: L.unit };
+      stats.push(<Stat key="set" k={k} value={`${L.top.sets} × ${L.top.reps}`} label={L.exercise ? t('sticker.setAtExercise', p) : t('sticker.setAt', p)} />);
+    }
+  }
+  stats.push(<Stat key="nth" k={k} value={String(data.sessions)} sup={ordinalSuffix(data.sessions)} label={t('sticker.session')} />);
+  if (stats.length < 3 && data.week.done >= 1) stats.push(<Stat key="week" k={k} value={String(data.week.done)} unit={`/ ${data.week.quota}`} label={t('sticker.thisWeek')} />);
+  if (stats.length < 3 && m) stats.push(<Stat key="month" k={k} value={String(m.sessions)} label={tp('sticker.sessionsIn', m.sessions, { month: monthName(m.first) })} />);
   return (
     <View style={{ alignItems: 'center' }}>
-      <Stat k={k} value={String(data.sessions)} sup={ordinalSuffix(data.sessions)} label={t('sticker.session')} />
-      {data.week.done >= 1 && (
-        <View style={{ marginTop: GAP * k }}>
-          <Stat k={k} value={String(data.week.done)} unit={`/ ${data.week.quota}`} label={t('sticker.thisWeek')} />
-        </View>
-      )}
-      {!!m && (
-        <View style={{ marginTop: GAP * k }}>
-          <Stat k={k} value={String(m.sessions)} label={tp('sticker.sessionsIn', m.sessions, { month: monthName(m.first) })} />
-        </View>
-      )}
+      {stats.map((st, i) => <View key={i} style={{ marginTop: i ? GAP * k : 0 }}>{st}</View>)}
       <Brand k={k} username={data.username} />
     </View>
   );
@@ -117,7 +139,7 @@ function Streak({ data, k }: { data: StickerData; k: number }) {
     <View style={{ alignItems: 'center' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Ionicons name="flame" size={60 * k} color={FLAME_RED} style={{ marginRight: 2 * k }} />
-        <Text style={num(k, 88)}>{data.streak}</Text>
+        <Text allowFontScaling={false} style={num(k, 88)}>{data.streak}</Text>
       </View>
       <Label k={k} size={11}>{tp('sticker.weeksInRow', data.streak)}</Label>
       <Brand k={k} username={data.username} />
@@ -134,7 +156,7 @@ function Week({ data, k }: { data: StickerData; k: number }) {
           const hit = data.week.hits[i];
           return (
             <View key={i} style={{ width: 24 * k, height: 24 * k, borderRadius: 12 * k, alignItems: 'center', justifyContent: 'center', backgroundColor: hit ? '#fff' : 'transparent', borderWidth: hit ? 0 : 1 * k, borderColor: 'rgba(255,255,255,0.4)' }}>
-              <Text style={{ color: hit ? '#000' : 'rgba(255,255,255,0.84)', fontFamily: F.extrabold, fontSize: 10 * k, includeFontPadding: false }}>{l}</Text>
+              <Text allowFontScaling={false} style={{ color: hit ? '#000' : 'rgba(255,255,255,0.84)', fontFamily: F.extrabold, fontSize: 10 * k, includeFontPadding: false }}>{l}</Text>
             </View>
           );
         })}
@@ -152,11 +174,11 @@ function Calendar({ data, k }: { data: StickerData; k: number }) {
   const COL = 26, FLAME = 18, CELL = 24;
   return (
     <View style={{ width: (7 * COL + FLAME) * k }}>
-      <Text style={{ color: '#fff', fontFamily: F.black, fontSize: 21 * k, letterSpacing: -0.7 * k, includeFontPadding: false, ...shadow(k) }} numberOfLines={1}>{monthTitle(m.first)}</Text>
-      <Text style={{ color: SOFT, fontFamily: F.semibold, fontSize: 13 * k, letterSpacing: -0.1 * k, ...shadow(k), marginTop: (3 - ROOM) * k }} numberOfLines={1}>{tp('sticker.sessions', m.sessions)}</Text>
+      <Text allowFontScaling={false} style={{ color: '#fff', fontFamily: F.black, fontSize: 21 * k, letterSpacing: -0.7 * k, includeFontPadding: false, ...shadow(k) }} numberOfLines={1}>{monthTitle(m.first)}</Text>
+      <Text allowFontScaling={false} style={{ color: SOFT, fontFamily: F.semibold, fontSize: 13 * k, letterSpacing: -0.1 * k, ...shadow(k), marginTop: (3 - ROOM) * k }} numberOfLines={1}>{tp('sticker.sessions', m.sessions)}</Text>
       <View style={{ flexDirection: 'row', marginTop: 13 * k, marginBottom: 2 * k }}>
         {DAY_LETTERS.map((l, i) => (
-          <Text key={i} style={{ width: COL * k, textAlign: 'center', color: 'rgba(255,255,255,0.7)', fontFamily: F.bold, fontSize: 10 * k }}>{l}</Text>
+          <Text key={i} allowFontScaling={false} style={{ width: COL * k, textAlign: 'center', color: 'rgba(255,255,255,0.7)', fontFamily: F.bold, fontSize: 10 * k }}>{l}</Text>
         ))}
       </View>
       {m.rows.map((row, r) => (
@@ -165,7 +187,7 @@ function Calendar({ data, k }: { data: StickerData; k: number }) {
             <View key={i} style={{ width: COL * k, height: CELL * k, alignItems: 'center', justifyContent: 'center' }}>
               {!d ? null : d.hit ? (
                 <View style={{ width: CELL * k, height: CELL * k, borderRadius: CELL * k / 2, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ color: '#000', fontFamily: F.extrabold, fontSize: 10.5 * k, includeFontPadding: false }}>{d.n}</Text>
+                  <Text allowFontScaling={false} style={{ color: '#000', fontFamily: F.extrabold, fontSize: 10.5 * k, includeFontPadding: false }}>{d.n}</Text>
                 </View>
               ) : (
                 <View style={{ width: 4 * k, height: 4 * k, borderRadius: 2 * k, backgroundColor: 'rgba(255,255,255,0.64)' }} />

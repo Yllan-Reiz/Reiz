@@ -49,7 +49,7 @@ export function ShareStoryModal({ visible, data, onClose }: { visible: boolean; 
   const [loaded, setLoaded] = useState(0);
   const [busy, setBusy] = useState(false);
   // Stickers de story (01/12/2026, FEATURES.storyStickers) : la story photo reste la page 0, les stickers suivent.
-  const stick = useStickerData(visible, data?.username);
+  const stick = useStickerData(visible, data?.username, data?.caption);
   const kinds = stick?.kinds ?? [];
   const [page, setPage] = useState(0);
   const [opened, setOpened] = useState(0);

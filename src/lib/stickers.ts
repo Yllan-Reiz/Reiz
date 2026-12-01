@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { mondayOf, quotaFor, weekState, WEEKLY_COLUMNS, type WeeklyGoal } from './weekly';
 import { formatDate, lang } from '../i18n';
+import type { Load } from './load';
 
 // Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava) : des images à fond transparent que l'on colle
 // sur SA propre photo de story, au lieu de la story toute faite. Ici, seulement les chiffres : tout est calculé sur le
@@ -31,6 +32,8 @@ export type StickerData = {
   calendar: StickerMonth | null;
   /** Les modèles à proposer, dans l'ordre du défilement. */
   kinds: StickerKind[];
+  /** La charge de la séance partagée, lue dans sa légende (lib/load.ts). Absente : rien de reconnu. */
+  load?: Load | null;
 };
 
 /** En dessous, un calendrier fait vide. */
