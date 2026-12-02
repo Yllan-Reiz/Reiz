@@ -74,14 +74,26 @@ sur la période, le test ne prouve rien : le sujet devient le nombre d'arrivées
 
 1. FAIT le 02/12 : `send-push` v26 déployée, phases 46 et 47 appliquées, mises à jour à distance sur iPhone (groupes
    `be1d6882` puis `3f107be2`), page de confidentialité du site publiée.
-2. À faire : commiter ce passage en 1.7.0, puis `npx eas-cli@latest build --platform ios --profile production
-   --auto-submit`.
-3. Dans App Store Connect : créer la version 1.7.0, y rattacher le build, coller les nouveautés ci-dessous, soumettre.
+2. FAIT le 02/12 : passage en 1.7.0 commité (`21f26ea`) et branche poussée. Build iOS 1.7.0 (22) terminé à 18 h 45
+   (`eas build --platform ios --profile production --auto-submit --non-interactive`, build
+   `480a7051-7d0c-46bc-9a25-15d22794decf`), envoi à App Store Connect terminé sans erreur.
+3. FAIT le 02/12 dans App Store Connect : version 1.7.0 créée (état « À finaliser avant soumission »), build 22
+   rattaché, nouveautés enregistrées dans les cinq langues de la fiche (relues après rechargement de la page).
+   Publication réglée sur « manuellement » (réglage hérité) : après l'accord d'Apple, il faudra cliquer pour publier.
+   RESTE à Yllan : installer le build 22 par TestFlight, faire une inscription avec un compte neuf, puis cliquer
+   « Ajouter pour vérification ». Les remarques pour l'équipe de vérification sont celles de la 1.6, non modifiées :
+   elles disent encore que l'app existe en hébreu, alors que le code n'a que le français, l'anglais et l'espagnol.
 4. Une fois la version en ligne : s'inscrire avec un compte neuf, vérifier dans `events` une ligne `welcome_step` avec
    `step = people` et `flow = quick`, et noter la date de départ du test.
 5. Android : rien n'a été publié ni essayé le 02/12.
 
-## Nouveautés pour l'App Store (proposition)
+## Nouveautés pour l'App Store (enregistrées le 02/12)
+
+La fiche de l'App Store existe en cinq langues : français (principale), anglais (États-Unis), espagnol (Espagne),
+espagnol (Mexique) et hébreu. Il faut un texte par langue. Les libellés reprennent ceux de l'app (« People you may
+know », « Quizá los conozcas »). L'hébreu vouvoie au pluriel, comme les textes déjà en place.
+
+Français :
 
 Retrouve plus vite ceux que tu connais.
 
@@ -89,3 +101,39 @@ Dès l'inscription, Reiz te propose des personnes à ajouter.
 Dans ton fil, une liste « Tu connais peut-être » avec les amis de tes amis.
 Quand un nouveau rejoint le cercle d'un de tes amis, tu es prévenu.
 Photos et vidéos plus nettes, navigation plus fluide.
+
+Anglais :
+
+Find the people you know, faster.
+
+Right from sign-up, Reiz suggests people to add.
+In your feed, a "People you may know" list with your friends' friends.
+When someone new joins a friend's circle, you get a heads-up.
+Sharper photos and videos, smoother navigation.
+
+Espagnol :
+
+Encuentra antes a la gente que conoces.
+
+Desde el registro, Reiz te propone personas para añadir.
+En tu feed, una lista «Quizá los conozcas» con los amigos de tus amigos.
+Cuando alguien nuevo entra en el círculo de un amigo tuyo, te avisamos.
+Fotos y vídeos más nítidos, navegación más fluida.
+
+Espagnol (Mexique) :
+
+Encuentra más rápido a la gente que conoces.
+
+Desde el registro, Reiz te propone personas para agregar.
+En tu feed, una lista «Quizá los conozcas» con los amigos de tus amigos.
+Cuando alguien nuevo entra al círculo de un amigo tuyo, te avisamos.
+Fotos y videos más nítidos, navegación más fluida.
+
+Hébreu :
+
+מצאו מהר יותר את מי שאתם מכירים.
+
+כבר בהרשמה, Reiz מציעה לכם אנשים להוסיף.
+בפיד, רשימת „אולי אתם מכירים״ עם החברים של החברים שלכם.
+כשמישהו חדש מצטרף למעגל של חבר שלכם, תקבלו התראה.
+תמונות וסרטונים חדים יותר, ניווט חלק יותר.
