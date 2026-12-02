@@ -21,7 +21,8 @@ import { FEATURES } from '../lib/features';
 
 type Person = { id: string; full_name: string; username: string; avatar_url?: string | null };
 
-function Avatar({ id, ...p }: { id?: string | null; url?: string | null; name: string; size?: number; ring?: boolean }) {
+// Exporté pour la rangée « Tu connais peut-être » du fil (KnowThemCarousel), qui reprend les mêmes cartes.
+export function Avatar({ id, ...p }: { id?: string | null; url?: string | null; name: string; size?: number; ring?: boolean }) {
   // La flamme de ceux qui ont validé leur semaine, sur le coin de la photo.
   return <View><AvatarPhoto {...p} /><FlameBadge userId={id} size={p.size ?? 52} /></View>;
 }

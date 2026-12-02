@@ -52,6 +52,7 @@ import { FEATURES, DISCOVER_MAX_FRIENDS } from '../lib/features';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { healMyBlurhashes } from '../lib/blurhash';
 import { InviteCircleCard } from '../components/InviteCircleCard';
+import { KnowThemCarousel } from '../components/KnowThemCarousel';
 import { SoloCard } from '../components/SoloCard';
 import { myInviteLink } from '../lib/invites';
 import { loadFriendIds } from '../lib/circle';
@@ -708,9 +709,12 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               )}
               <InviteCircleCard userId={userId} friendCount={friendCount} />
               {/* Moment Reiz (phase 29) : qui de ton cercle a posté aujourd'hui. */}
-              <CircleTodayCard reloadKey={winsKey} onOpenProfile={openProfile} initial={headSnap?.today} softKey={feedFocusKey} />
+              {/* 02/12/2026 : retirée du fil (FEATURES.feedCircleToday), le haut devenait trop chargé avec les suggestions. */}
+              {FEATURES.feedCircleToday && <CircleTodayCard reloadKey={winsKey} onOpenProfile={openProfile} initial={headSnap?.today} softKey={feedFocusKey} />}
               {/* Un rythme fini dans le cercle (15/11/2026) : la carte et le parcours en images. */}
               {FEATURES.circleWins && !!userId && <CircleWinsCard userId={userId} reloadKey={winsKey} onOpenProfile={openProfile} />}
+              {/* 02/12/2026 : les amis de tes amis, à ajouter d'un geste (ils n'étaient proposés que dans l'onglet Amis). */}
+              {FEATURES.feedSuggestions && !!userId && <KnowThemCarousel userId={userId} reloadKey={winsKey} onOpenProfile={openProfile} />}
               {/* Défis en cours et invitations reçues : de retour dans le fil (ils restent aussi dans l'Activité). */}
               {FEATURES.duels && <DuelBanner onOpenProfile={openProfile} reloadKey={duelKey} />}
               <SetupCard

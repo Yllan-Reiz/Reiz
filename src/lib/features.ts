@@ -116,6 +116,16 @@ export const FEATURES = {
    *  Comme tout l'accueil, n'atteint les nouveaux inscrits qu'avec un nouveau build. Code : QuickStart.tsx,
    *  WelcomeSuggestions.tsx. */
   quickPeopleStep: true,
+  /** Rangée « Tu connais peut-être » dans le fil, sous le cercle du jour : les amis de tes amis, ceux qui ont le plus
+   *  d'amis en commun d'abord (fonction suggest_friends, déjà en place). Mesure du 02/12 : 211 paires de membres avec
+   *  au moins deux amis en commun n'étaient pas reliées, et ces suggestions n'existaient que dans l'onglet Amis.
+   *  Rien ne s'affiche à moins de deux personnes ; la croix du titre la retire pour 14 jours. À `false` : le fil
+   *  d'avant, tel quel. Code : KnowThemCarousel.tsx, Main.tsx. */
+  feedSuggestions: true,
+  /** Carte « Cercle du jour » en haut du fil (qui de ton cercle a posté aujourd'hui). RETIRÉE le 02/12/2026 à la
+   *  demande de Yllan : avec la rangée « Tu connais peut-être », le haut du fil devenait trop chargé. La carte n'est
+   *  affichée nulle part ailleurs. À `true` : elle revient à sa place, telle quelle (code intact : CircleTodayCard.tsx). */
+  feedCircleToday: false,
 
   // ---- Audit du 30/11/2026 (AUDIT-2026-11-30.md). Chaque ligne passée à `false` ramène l'app d'avant, telle quelle.
   /** Photos et vidéos plus nettes à l'envoi. Photo : 2048 px au lieu de 1440 (elle était agrandie de 20 à 60 % dans le
