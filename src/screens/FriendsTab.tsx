@@ -309,10 +309,13 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     if (currentUserId) fetchFriends(currentUserId, true);
   };
 
-  const addSuggested = async (id: string) => {
+  // `from` dit d'où part la demande (search, sport, recommended, new_members, ambassador) : c'est la seule façon de
+  // savoir quel bloc de l'onglet fait vraiment ajouter des amis (mesure du 02/12/2026).
+  const addSuggested = async (id: string, from: string = 'recommended') => {
     if (!currentUserId || sentIds.has(id)) return;
     const { error } = await supabase.from('friendships').insert({ requester_id: currentUserId, receiver_id: id, status: 'pending' });
     if (error && error.code !== '23505') { Alert.alert(t('common.error'), frError(error)); return; }
+    if (!error) track('friend_request', { from }, 'friends');
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     markSent(id);
   };
@@ -325,7 +328,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   const searchSeq = useRef(0);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (searchTimer.current) clearTimeout(searchTimer.current); }, []);
-  const runDiscover = async (terms: string[]) => {
+  const runDiscover = async (terms: string[], kind: 'text' | 'sport' = 'text') => {
     const seq = ++searchSeq.current;
     setSearching(true);
     const [{ data }, blocked] = await Promise.all([supabase.rpc('discover_people', { p_terms: terms, p_limit: 20 }), blockedReady.current]);
@@ -340,6 +343,8 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     results.forEach(u => { if (u.avatar_url) u.avatar_url = signed[u.avatar_url] ?? null; });
     setSearchResults(results);
     setSearching(false);
+    // Seulement le nombre de résultats, jamais le texte tapé : savoir si la recherche trouve quelqu'un.
+    track('friend_search', { kind, results: results.length }, 'friends');
   };
 
   const handleSearch = async (query: string) => {
@@ -358,7 +363,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     if (activeSport === id) { searchSeq.current++; setSearching(false); setActiveSport(null); setSearchQuery(''); setSearchResults([]); return; }
     setActiveSport(id);
     setSearchQuery(label);
-    runDiscover(terms);
+    runDiscover(terms, 'sport');
   };
 
   const loadNewMembers = async () => {
@@ -373,12 +378,14 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     if (!currentUserId) return;
     const { error } = await supabase.from('friendships').insert({ requester_id: currentUserId, receiver_id: receiverId, status: 'pending' });
     if (error) { if (error.code === '23505') { markSent(receiverId); Alert.alert(t('friends.alreadySent'), t('friends.alreadySentText')); } else Alert.alert(t('common.error'), frError(error)); return; }
+    track('friend_request', { from: 'friends' }, 'friends');
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     markSent(receiverId);
   };
 
   const acceptRequest = async (friendshipId: string) => {
-    await supabase.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId);
+    const { error } = await supabase.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId);
+    if (!error) track('friend_answer', { from: 'friends', accept: true }, 'friends');
     if (currentUserId) fetchFriends(currentUserId);
   };
 
@@ -426,7 +433,8 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   };
 
   const declineRequest = async (friendshipId: string) => {
-    await supabase.from('friendships').delete().eq('id', friendshipId);
+    const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
+    if (!error) track('friend_answer', { from: 'friends', accept: false }, 'friends');
     if (currentUserId) fetchFriends(currentUserId);
   };
 

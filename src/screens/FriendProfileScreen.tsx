@@ -25,6 +25,7 @@ import { MonthCalendar } from '../components/MonthCalendar';
 import { choose } from '../lib/choose';
 import { t, tp, formatDate } from '../i18n';
 import { FEATURES } from '../lib/features';
+import { track } from '../lib/track';
 
 export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
   userId: string;
@@ -132,6 +133,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
     const { error } = await supabase.from('friendships').insert({ requester_id: currentUserId, receiver_id: userId, status: 'pending' });
     setRelBusy(false);
     if (error && !/duplicate key/i.test(error.message || '')) { Alert.alert(t('common.error'), frError(error)); return; }
+    if (!error) track('friend_request', { from: 'profile' }, 'profile');
     // Rechargement plutôt que « envoyée » d'office : si cette personne t'avait
     // déjà demandé, le serveur accepte directement et vous êtes amis.
     setReloadKey(k => k + 1);
@@ -144,6 +146,7 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
     const { error } = await supabase.from('friendships').update({ status: 'accepted' }).eq('id', relation.id);
     setRelBusy(false);
     if (error) { Alert.alert(t('common.error'), frError(error)); return; }
+    track('friend_answer', { from: 'profile', accept: true }, 'profile');
     setReloadKey(k => k + 1);
     onRelationChanged?.();
   };

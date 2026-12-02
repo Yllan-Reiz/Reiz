@@ -108,7 +108,7 @@ export function FriendsGlassView(p: {
   myAvatar: string | null;
   myName: string;
   onHideSuggestion: (id: string) => void;
-  onAddSuggested: (id: string) => void;
+  onAddSuggested: (id: string, from?: string) => void;
   sentIds: Set<string>;
   /** Tes amis qui correspondent à la recherche (pour ouvrir leur profil). */
   matchingFriends: Friend[];
@@ -245,7 +245,7 @@ export function FriendsGlassView(p: {
       {p.searchResults.length > 0 && (
         <View style={{ paddingHorizontal: GUTTER, marginTop: 22 }}>
           <Text style={label}>{p.activeSport ? t('friendsGlass.sameSport') : t('friendsGlass.newPeople')}</Text>
-          {p.searchResults.map(u => <DiscoverRow key={u.id} u={u} sent={p.sentIds.has(u.id)} onOpen={() => p.onViewProfile(u.id)} onAdd={() => p.onAddSuggested(u.id)} />)}
+          {p.searchResults.map(u => <DiscoverRow key={u.id} u={u} sent={p.sentIds.has(u.id)} onOpen={() => p.onViewProfile(u.id)} onAdd={() => p.onAddSuggested(u.id, p.activeSport ? 'sport' : 'search')} />)}
         </View>
       )}
 
@@ -267,7 +267,7 @@ export function FriendsGlassView(p: {
       {/* « Ambassadeurs Reiz » : ceux que je n'ai pas encore dans mon cercle, en grandes cartes (phase 45). Juste
           sous les demandes reçues, avant mes demandes envoyées : c'est la première chose à faire pour un nouveau. */}
       {p.searchQuery.trim().length < 2 && (
-        <AmbassadorsSection people={p.ambassadors} cards={p.ambassadorCards} sentIds={p.sentIds} onOpen={p.onViewProfile} onAdd={p.onAddSuggested} onHide={p.onHideSuggestion} />
+        <AmbassadorsSection people={p.ambassadors} cards={p.ambassadorCards} sentIds={p.sentIds} onOpen={p.onViewProfile} onAdd={id => p.onAddSuggested(id, 'ambassador')} onHide={p.onHideSuggestion} />
       )}
 
       {/* Demandes envoyées, sans réponse : souvent quelqu'un qu'on connaît, un message de toi vaut mieux qu'une
@@ -303,7 +303,7 @@ export function FriendsGlassView(p: {
         <View style={{ paddingHorizontal: GUTTER, marginTop: 26 }}>
           <Text style={label}>{t('friendsGlass.recommended')}</Text>
           {suggestions.map(u => (
-            <DiscoverRow key={u.id} u={u} sent={p.sentIds.has(u.id)} onOpen={() => p.onViewProfile(u.id)} onAdd={() => p.onAddSuggested(u.id)} onHide={() => p.onHideSuggestion(u.id)} />
+            <DiscoverRow key={u.id} u={u} sent={p.sentIds.has(u.id)} onOpen={() => p.onViewProfile(u.id)} onAdd={() => p.onAddSuggested(u.id, 'recommended')} onHide={() => p.onHideSuggestion(u.id)} />
           ))}
         </View>
       )}
@@ -324,7 +324,7 @@ export function FriendsGlassView(p: {
                       <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: F.regular, marginTop: 1 }} numberOfLines={1}>
                         {u.mutual > 0 ? tp('friends.mutual', u.mutual) : t('friendsGlass.new')}
                       </Text>
-                      <TouchableOpacity onPress={() => p.onAddSuggested(u.id)} disabled={sent} activeOpacity={0.85}
+                      <TouchableOpacity onPress={() => p.onAddSuggested(u.id, 'new_members')} disabled={sent} activeOpacity={0.85}
                         style={{ height: 34, borderRadius: 17, paddingHorizontal: 18, marginTop: 10, backgroundColor: sent ? 'transparent' : '#fff', borderWidth: sent ? 1 : 0, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
                         <Text style={{ color: sent ? 'rgba(255,255,255,0.6)' : '#000', fontSize: 13, fontFamily: F.extrabold }}>{sent ? t('friendsGlass.sent') : t('friends.add')}</Text>
                       </TouchableOpacity>

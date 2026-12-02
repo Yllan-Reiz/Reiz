@@ -36,7 +36,7 @@ const FRIEND_POST_GAP_MIN = 45;
 // Deux amis qui postent presque en même temps : le premier n'a pas encore fini de sonner quand le second arrive.
 const FRIEND_POST_RACE_SEC = 10;
 const DAILY_CAP = 8;
-const CAPPED_TYPES = ['friend_post', 'reaction', 'comment_like', 'at_gym', 'tag_endorse', 'friend_accept'];
+const CAPPED_TYPES = ['friend_post', 'reaction', 'comment_like', 'at_gym', 'tag_endorse', 'friend_accept', 'friend_joined'];
 
 /** Minutes depuis minuit et minuit en UTC, à l'heure de `tz` (Paris si le fuseau est absent ou inconnu). */
 function localClock(tz?: string | null) {
@@ -372,6 +372,11 @@ Deno.serve(async (req) => {
     case 'friend_accept':
       title = fill(t.friendAcceptTitle, { name });
       body = t.friendAcceptBody;
+      break;
+    // 02/12/2026 (phase 46) : un nouvel inscrit vient de se lier à l'un de mes amis. preview = prénom de cet ami.
+    case 'friend_joined':
+      title = fill(t.friendJoinedTitle, { name });
+      body = n.preview ? fill(t.friendJoinedBody, { friend: clip(n.preview, 30) }) : t.friendJoinedBodyNoFriend;
       break;
     case 'challenge_invite':
       title = fill(t.challengeInviteTitle, { name });

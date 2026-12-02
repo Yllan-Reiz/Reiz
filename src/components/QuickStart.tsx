@@ -19,6 +19,7 @@ import { registerForPushNotifications } from '../lib/notifications';
 import { track, getInstallId } from '../lib/track';
 import { SentenceGoal, type SentenceResult } from './SentenceGoal';
 import { InviteCard, shareInviteCard } from './InviteCard';
+import { WelcomeSuggestions } from './WelcomeSuggestions';
 import { KeyboardFrame, KeyboardScroll } from './KeyboardFrame';
 import { welcomePending, seenKey, Rise, CircleFaces } from './WelcomeFlow';
 import { FEATURES } from '../lib/features';
@@ -36,7 +37,9 @@ import { t, dirIcon } from '../i18n';
 // Retour possible d'une étape à l'autre (flèche en haut à gauche) : l'objectif déjà écrit reste à l'écran, et s'il
 // est corrigé au retour, le nouveau remplace celui qui venait d'être créé (jamais deux objectifs).
 
-type StepId = 'name' | 'objective' | 'photo' | 'invite' | 'notifs';
+// 02/12/2026 : étape « people » avant le lien (FEATURES.quickPeopleStep) : des gens à ajouter tout de suite, parce
+// que ceux qui n'ont aucun ami le soir de l'inscription n'en ont presque jamais ensuite.
+type StepId = 'name' | 'objective' | 'photo' | 'people' | 'invite' | 'notifs';
 
 /** Version automatique, montée une fois dans App.tsx pour un compte tout neuf. */
 export function QuickStart({ onChanged }: { onChanged?: () => void }) {
@@ -90,6 +93,8 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   const [result, setResult] = useState<SentenceResult>({ goal: null, via: 'sentence', edited: false });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(0);
+  // Étape « people » : combien de demandes d'ami sont parties (le bouton « Continuer » remplace alors « Plus tard »).
+  const [added, setAdded] = useState(0);
   // Celui qui m'a invité, si je suis arrivé par son lien : nous sommes déjà amis.
   const [invitedBy, setInvitedBy] = useState<string | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -110,7 +115,7 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    setSteps(null); setIdx(0); setSent(0); setSeenObjective(false); wrote.current = false; madeObjective.current = false; created.current = null;
+    setSteps(null); setIdx(0); setSent(0); setAdded(0); setSeenObjective(false); wrote.current = false; madeObjective.current = false; created.current = null;
     (async () => {
       const user = await currentUser();
       if (!user) return;
@@ -139,6 +144,7 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
       // Sans photo, avant le lien : le cercle de l'écran suivant et la carte d'invitation la montrent tout de suite.
       const hasPhoto = !!(row.data as { avatar_url?: string | null } | null)?.avatar_url;
       if (FEATURES.quickPhotoStep && (preview || !hasPhoto)) list.push('photo');
+      if (FEATURES.quickPeopleStep) list.push('people');
       list.push('invite');
       if (askNotifs && !FEATURES.notifsAfterGoal) list.push('notifs');
       if (!alive) return;
@@ -214,6 +220,12 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
     if (idx + 1 >= steps.length) { finish(action === 'skip' ? 'later' : 'end'); return; }
     Haptics.selectionAsync().catch(() => {});
     setIdx(idx + 1);
+  };
+
+  // Étape « people » : la liste est prête. Personne à proposer : on passe à la suite sans montrer un écran vide.
+  const onPeopleLoaded = (count: number) => {
+    if (!preview) track('welcome_people', { n: count }, 'welcome');
+    if (count === 0 && step === 'people') next('skip');
   };
 
   const back = () => {
@@ -322,8 +334,10 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   // 1.7 : une case par écran (le compte, puis chaque étape hors prénom). Avant : notifications et lien partageaient la
   // dernière case.
   const flow = (steps || []).filter(s => s !== 'name');
-  const total = FEATURES.notifsAfterGoal ? 1 + flow.length : steps?.includes('photo') ? 4 : 3;
-  const filled = FEATURES.notifsAfterGoal
+  // 02/12 : avec l'étape « people », une case par écran aussi (sinon elle n'aurait pas la sienne).
+  const perScreen = FEATURES.notifsAfterGoal || FEATURES.quickPeopleStep;
+  const total = perScreen ? 1 + flow.length : steps?.includes('photo') ? 4 : 3;
+  const filled = perScreen
     ? (!step || step === 'name' ? 1 : 2 + flow.indexOf(step))
     : step === 'invite' || step === 'notifs' ? total : step === 'photo' ? 3 : step === 'objective' ? 2 : 1;
 
@@ -356,6 +370,13 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
               </TouchableOpacity>
             </>
           )}
+          {step === 'people' && (added > 0
+            ? <Primary label={t('quick.continue')} onPress={() => next('done')} />
+            : (
+              <TouchableOpacity onPress={() => next('skip')} accessibilityRole="button" accessibilityLabel={t('quick.later')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
+              </TouchableOpacity>
+            ))}
           {step === 'invite' && (sent > 0
             ? <Primary label={t('quick.finish')} onPress={() => next('done')} />
             : (
@@ -454,6 +475,20 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
                           <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.photoChange')}</Text>
                         </TouchableOpacity>
                       )}
+                    </Rise>
+                  </>
+                )}
+
+                {step === 'people' && (
+                  <>
+                    <Rise>
+                      <Text style={title} maxFontSizeMultiplier={1.2}>{t('quick.peopleTitle')}</Text>
+                      <Text style={sub}>{t('quick.peopleSub')}</Text>
+                    </Rise>
+                    <Rise delay={120} style={{ marginTop: 24 }}>
+                      <WelcomeSuggestions userId={userId} dryRun={preview} max={8} withActive
+                        onAdded={() => { if (!preview) wrote.current = true; setAdded(n => n + 1); }}
+                        onLoaded={onPeopleLoaded} />
                     </Rise>
                   </>
                 )}

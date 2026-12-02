@@ -108,6 +108,15 @@ export const FEATURES = {
    *  redemande ensuite au bon moment (les deux mondes). */
   notifsAfterGoal: false,
 
+  // ---- Enquête du 02/12/2026 (« pourquoi personne ne s'ajoute »)
+  /** Étape « Qui tu connais ici ? » dans l'accueil express, juste avant le lien d'invitation : les ambassadeurs, les
+   *  amis de celui qui t'a invité, les membres qui postent en ce moment. Mesure du 02/12 : 25 membres sans ami le soir
+   *  de leur inscription, 20 n'en ont toujours aucun, et l'accueil ne proposait personne (seulement un lien à
+   *  envoyer). L'étape est sautée d'elle-même s'il n'y a personne à proposer. À `false` : l'accueil d'avant, tel quel.
+   *  Comme tout l'accueil, n'atteint les nouveaux inscrits qu'avec un nouveau build. Code : QuickStart.tsx,
+   *  WelcomeSuggestions.tsx. */
+  quickPeopleStep: true,
+
   // ---- Audit du 30/11/2026 (AUDIT-2026-11-30.md). Chaque ligne passée à `false` ramène l'app d'avant, telle quelle.
   /** Photos et vidéos plus nettes à l'envoi. Photo : 2048 px au lieu de 1440 (elle était agrandie de 20 à 60 % dans le
    *  cadre du fil d'un iPhone récent). Photo de profil : 1080 px au lieu de 720, et plus de double compression. Vidéo :

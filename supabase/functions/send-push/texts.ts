@@ -58,6 +58,7 @@ type Texts = {
   friendRequestTitle: string; friendRequestBody: string;
   friendAcceptTitle: string; friendAcceptBody: string;
   inviteJoinedTitle: string; inviteJoinedBody: string;
+  friendJoinedTitle: string; friendJoinedBody: string; friendJoinedBodyNoFriend: string;
   challengeInviteTitle: string; challengeInviteBody: string;
   challengeAcceptTitle: string; challengeAcceptBody: string;
   challengeResultTitle: string; challengeResultBody: string;
@@ -106,6 +107,7 @@ export const T: Record<Lang, Texts> = {
     tagEndorseTitle: '{name} a validé ton tag', tagEndorseBodyTag: '« {tag} » sur ton profil', tagEndorseBody: 'Va voir ton profil.',
     friendRequestTitle: '{name} veut rejoindre ton cercle', friendRequestBody: 'Accepte pour suivre ses progrès, et lui les tiens.',
     inviteJoinedTitle: '{name} a rejoint Reiz avec ton lien', inviteJoinedBody: 'Vous êtes amis. Va voir son objectif.',
+    friendJoinedTitle: "{name} vient d'arriver sur Reiz", friendJoinedBody: 'Vous avez {friend} en commun. Vous vous connaissez ?', friendJoinedBodyNoFriend: 'Vous avez un ami en commun. Vous vous connaissez ?',
     friendAcceptTitle: '{name} a accepté ta demande', friendAcceptBody: 'Vous êtes dans le même cercle. Va voir ses objectifs.',
     challengeInviteTitle: '{name} te défie 🔥', challengeInviteBody: "Un duel d'une semaine : qui s'entraîne sur le plus de jours ? Réponds dans l'appli.",
     challengeAcceptTitle: '{name} relève ton défi 💪', challengeAcceptBody: "C'est parti pour 7 jours. Chaque jour où tu postes une séance compte.",
@@ -183,6 +185,7 @@ export const T: Record<Lang, Texts> = {
     tagEndorseTitle: '{name} endorsed your tag', tagEndorseBodyTag: '"{tag}" on your profile', tagEndorseBody: 'Go check your profile.',
     friendRequestTitle: '{name} wants to join your circle', friendRequestBody: 'Accept to follow their progress, and they follow yours.',
     inviteJoinedTitle: '{name} joined Reiz with your link', inviteJoinedBody: "You're friends. Go see their goal.",
+    friendJoinedTitle: '{name} just joined Reiz', friendJoinedBody: 'You both know {friend}. Do you know each other?', friendJoinedBodyNoFriend: 'You have a friend in common. Do you know each other?',
     friendAcceptTitle: '{name} accepted your request', friendAcceptBody: "You're in the same circle. Go see their goals.",
     challengeInviteTitle: '{name} challenges you 🔥', challengeInviteBody: 'A one-week duel: who trains on the most days? Reply in the app.',
     challengeAcceptTitle: '{name} accepted your challenge 💪', challengeAcceptBody: '7 days, here we go. Every day you post a session counts.',
@@ -260,6 +263,7 @@ export const T: Record<Lang, Texts> = {
     tagEndorseTitle: '{name} ha validado tu etiqueta', tagEndorseBodyTag: '«{tag}» en tu perfil', tagEndorseBody: 'Ve a ver tu perfil.',
     friendRequestTitle: '{name} quiere unirse a tu círculo', friendRequestBody: 'Acepta para seguir su progreso, y que siga el tuyo.',
     inviteJoinedTitle: '{name} se ha unido a Reiz con tu enlace', inviteJoinedBody: 'Ya sois amigos. Ve a ver su objetivo.',
+    friendJoinedTitle: '{name} acaba de llegar a Reiz', friendJoinedBody: 'Tenéis a {friend} en común. ¿Os conocéis?', friendJoinedBodyNoFriend: 'Tenéis un amigo en común. ¿Os conocéis?',
     friendAcceptTitle: '{name} ha aceptado tu solicitud', friendAcceptBody: 'Estáis en el mismo círculo. Ve a ver sus objetivos.',
     challengeInviteTitle: '{name} te reta 🔥', challengeInviteBody: 'Un duelo de una semana: ¿quién entrena más días? Responde en la app.',
     challengeAcceptTitle: '{name} acepta tu reto 💪', challengeAcceptBody: 'Arrancan 7 días. Cuenta cada día en que publicas una sesión.',
@@ -337,6 +341,7 @@ export const T: Record<Lang, Texts> = {
     tagEndorseTitle: '{name} אישר/ה את התג שלך', tagEndorseBodyTag: '"{tag}" בפרופיל שלך', tagEndorseBody: 'לכו לראות את הפרופיל.',
     friendRequestTitle: '{name} רוצה להצטרף למעגל שלך', friendRequestBody: 'אשרו כדי לעקוב אחרי ההתקדמות אחד של השני.',
     inviteJoinedTitle: '{name} הצטרף/ה ל-Reiz עם הקישור שלך', inviteJoinedBody: 'אתם חברים. לכו לראות את היעד.',
+    friendJoinedTitle: '{name} הצטרף/ה ל-Reiz', friendJoinedBody: 'יש לכם את {friend} במשותף. אתם מכירים?', friendJoinedBodyNoFriend: 'יש לכם חבר משותף. אתם מכירים?',
     friendAcceptTitle: '{name} אישר/ה את הבקשה שלך', friendAcceptBody: 'אתם באותו מעגל. לכו לראות את היעדים.',
     challengeInviteTitle: '{name} מאתגר/ת אותך 🔥', challengeInviteBody: 'דו־קרב של שבוע: מי יתאמן ביותר ימים? ענו באפליקציה.',
     challengeAcceptTitle: '{name} קיבל/ה את האתגר שלך 💪', challengeAcceptBody: 'יוצאים ל-7 ימים. כל יום שבו מפרסמים אימון נחשב.',

@@ -9,6 +9,7 @@ import { DeviceContact, Matched, loadDeviceContacts, matchContacts, inviteBySms,
 import { s, F } from '../styles';
 import { t } from '../i18n';
 import { CachedImage } from './CachedImage';
+import { track } from '../lib/track';
 
 // « Mes contacts » : ceux qui sont déjà sur Reiz (à ajouter en un tap) et les autres (à inviter par message).
 // Rien n'est envoyé sans ton tap : « Inviter » ouvre Messages avec le texte prêt, tu appuies toi-même sur Envoyer.
@@ -39,7 +40,7 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
     const me = await currentUser();
     setMeId(me?.id ?? null);
     const res = await loadDeviceContacts();
-    if (res.status !== 'ok') { setPhase(res.status); return; }
+    if (res.status !== 'ok') { track('contacts_open', { status: res.status }, 'contacts'); setPhase(res.status); return; }
     setContacts(res.contacts);
     const [found, rel, profile] = await Promise.all([
       matchContacts(res.contacts),
@@ -47,6 +48,8 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
       me ? supabase.from('users').select('username').eq('id', me.id).single() : Promise.resolve({ data: null as any }),
     ]);
     setMatched(found);
+    // Combien de contacts du téléphone, et combien retrouvés sur Reiz (-1 = la fonction du serveur n'a pas répondu).
+    track('contacts_open', { status: 'ok', contacts: res.contacts.length, matched: found ? found.length : -1 }, 'contacts');
     setMyUsername(profile.data?.username ?? null);
     const map: Record<string, Rel> = {};
     const rec: Record<string, string> = {};
@@ -74,7 +77,7 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
       if (error) {
         setRels(prev => ({ ...prev, [u.id]: 'received' }));
         Alert.alert(t('common.error'), frError(error));
-      }
+      } else track('friend_answer', { from: 'contacts', accept: true }, 'contacts');
       return;
     }
     setRels(prev => ({ ...prev, [u.id]: 'sent' }));
@@ -82,7 +85,7 @@ export function ContactsScreen({ visible, onClose }: { visible: boolean; onClose
     if (error && !/duplicate key/i.test(error.message || '')) {
       setRels(prev => { const n = { ...prev }; delete n[u.id]; return n; });
       Alert.alert(t('common.error'), frError(error));
-    }
+    } else if (!error) track('friend_request', { from: 'contacts' }, 'contacts');
   };
 
   const shareLink = () => { Share.share({ message: inviteText(myUsername) }).catch(() => {}); };

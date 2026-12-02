@@ -93,6 +93,8 @@ function copyOf(e: Entry): { who: string; action: string; context?: string } {
     case 'duo_tag': return { who, action: t('activity.duoTag'), context: postLabel };
     case 'invite_joined': return { who, action: t('activity.inviteJoined'), context: t('activity.inviteJoinedSub') };
     case 'friend_accept': return { who, action: t('activity.accepted'), context: t('activity.acceptedSub') };
+    // 02/12/2026 (phase 46) : un nouvel inscrit lié à l'un de mes amis. Un toucher ouvre son profil, avec « Ajouter ».
+    case 'friend_joined': return { who, action: t('activity.friendJoined'), context: n.preview ? t('activity.friendJoinedSub', { friend: n.preview }) : t('activity.friendJoinedSubNoFriend') };
     case 'challenge_accept': return { who, action: t('activity.challengeAccepted'), context: t('activity.challengeAcceptedSub') };
     case 'challenge_result': return { who, action: t('activity.challengeDone'), context: localizeDuelResult(n.preview) || undefined };
     case 'new_objective': {
@@ -106,7 +108,7 @@ function copyOf(e: Entry): { who: string; action: string; context?: string } {
 // Petite pastille d'icône posée sur la photo : on repère le type d'un coup d'œil.
 const ICON: Record<string, any> = {
   nudge: 'flash', reaction: 'heart', comment_like: 'heart', comment: 'chatbubble', reply: 'chatbubble', friend_post: 'camera', tag_endorse: 'ribbon',
-  at_gym: 'location', duo_tag: 'people', friend_accept: 'checkmark', invite_joined: 'person-add', challenge_accept: 'flash', challenge_result: 'trophy', new_objective: 'flag', congrats: 'trophy',
+  at_gym: 'location', duo_tag: 'people', friend_accept: 'checkmark', invite_joined: 'person-add', friend_joined: 'person-add', challenge_accept: 'flash', challenge_result: 'trophy', new_objective: 'flag', congrats: 'trophy',
 };
 
 /** « à l'instant », « 12 min », « 3 h », « 2 j » : court, pour ne pas encombrer la ligne. */

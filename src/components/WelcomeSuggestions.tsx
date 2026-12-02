@@ -19,7 +19,19 @@ import { WithSeal } from './Ambassador';
 type Person = { id: string; name: string; avatar: string | null; reason: string };
 const MAX_ROWS = 5;
 
-export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string | null; /** Aperçu (Réglages) : rien n'est envoyé. */ dryRun?: boolean; onAdded?: () => void }) {
+export function WelcomeSuggestions({ userId, dryRun, onAdded, max = MAX_ROWS, withActive, onLoaded }: {
+  userId: string | null;
+  /** Aperçu (Réglages) : rien n'est envoyé. */
+  dryRun?: boolean;
+  onAdded?: () => void;
+  /** Nombre de lignes (5 dans l'ancien accueil). */
+  max?: number;
+  /** Accueil express (02/12/2026) : propose aussi les membres qui ont posté ces 30 derniers jours (fonction
+   *  discover_feed, qui ne renvoie que ceux qui acceptent d'apparaître aux nouveaux). */
+  withActive?: boolean;
+  /** Combien de personnes sont proposées, une fois la liste prête (0 = rien à montrer). */
+  onLoaded?: (count: number) => void;
+}) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
@@ -31,7 +43,8 @@ export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string
       // Déjà ami, demande envoyée ou reçue : jamais proposé ici (les demandes reçues ont leur propre carte).
       const { data: rel } = await supabase.from('friendships').select('requester_id, receiver_id')
         .or(`requester_id.eq.${userId},receiver_id.eq.${userId}`);
-      const known = new Set<string>([userId, ...((rel as any[]) || []).flatMap(r => [r.requester_id, r.receiver_id])]);
+      // Dans l'aperçu, on ne retire que soi : sinon le compte de Yllan, ami avec presque tout le monde, ne verrait rien.
+      const known = new Set<string>([userId, ...(dryRun ? [] : ((rel as any[]) || []).flatMap(r => [r.requester_id, r.receiver_id]))]);
       const out = new Map<string, Person>();
       const add = (u: any, reason: string) => {
         if (!u?.id || known.has(u.id) || out.has(u.id)) return;
@@ -45,6 +58,14 @@ export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string
       // Les ambassadeurs de Reiz en premier (01/12/2026) : leurs séances publiques seront déjà dans le fil du nouveau.
       ambassadorList().forEach(a => add({ id: a.id, full_name: a.full_name, username: a.username, avatar_url: a.avatar_path }, t('ambassador.label')));
       ((mutual.data as any[]) || []).forEach(u => add(u, tp('friends.mutual', u.mutual)));
+      if (withActive) {
+        // Ceux qui postent en ce moment : un visage et un prénom reconnaissables, les amis d'amis en tête.
+        const { data: active } = await supabase.rpc('discover_feed', { p_limit: 12, p_only_mutual: false });
+        ((active as any[]) || []).forEach(r => add(
+          { id: r.user_id, full_name: r.full_name, username: r.username, avatar_url: r.avatar_url },
+          r.mutual_count > 0 && r.mutual_name ? t('discover.common', { mutual: r.mutual_name }) : t('suggest.active'),
+        ));
+      }
       if (me.data?.sport && me.data.sport !== 'autre') {
         const { data: same } = await supabase.rpc('discover_people', { p_terms: [me.data.sport], p_limit: 8 });
         ((same as any[]) || []).filter(u => u.reason?.startsWith('Sport'))
@@ -52,12 +73,13 @@ export function WelcomeSuggestions({ userId, dryRun, onAdded }: { userId: string
       }
       const { data: fresh } = await supabase.rpc('new_members', { p_limit: 8 });
       ((fresh as any[]) || []).forEach(u => add(u, t('suggest.newOnReiz')));
-      const top = [...out.values()].slice(0, MAX_ROWS);
+      const top = [...out.values()].slice(0, max);
       const signed = await signAvatars(top.map(p => p.avatar));
       top.forEach(p => { if (p.avatar) p.avatar = signed[p.avatar] ?? null; });
-      if (alive) setPeople(top);
-    })().catch(() => { if (alive) setPeople([]); });
+      if (alive) { setPeople(top); onLoaded?.(top.length); }
+    })().catch(() => { if (alive) { setPeople([]); onLoaded?.(0); } });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   const addFriend = async (p: Person) => {

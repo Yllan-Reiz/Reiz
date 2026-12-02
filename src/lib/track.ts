@@ -21,6 +21,13 @@ import { APP_VERSION } from '../constants';
 //   first_session      { }                            première séance publiée
 //   onboarding_done    { objective, invites, invited_by_link }   fin de l'accueil
 //   welcome_step / welcome_end portent flow: 'quick' pour le nouveau parcours.
+//
+// Ajout d'amis (02/12/2026) : avant, seules les demandes du fil de découverte et les réponses du fil étaient comptées.
+//   friend_request { from }            demande envoyée (from: search | sport | recommended | new_members | ambassador |
+//                                      friends | profile | contacts | discover | welcome)
+//   friend_answer  { from, accept }    demande reçue acceptée ou refusée (from: feed | friends | profile | contacts)
+//   friend_search  { kind, results }   recherche lancée dans l'onglet Amis (kind: text | sport), sans le texte tapé
+//   contacts_open  { status, contacts, matched }   carnet ouvert : contacts lus et contacts retrouvés sur Reiz
 
 const PLATFORMS = ['ios', 'android', 'web'];
 

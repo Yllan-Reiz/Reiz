@@ -91,6 +91,8 @@ export function DiscoverFeed({ userId, reloadKey, onOpenProfile, bottomPad, only
       return;
     }
     track('discover_add', { video: r.is_video, mutual: (r.mutual_count ?? 0) > 0 }, 'feed');
+    // Même compteur que les autres chemins d'ajout (friend_request + from), pour les comparer d'un coup d'œil.
+    if (!error) track('friend_request', { from: 'discover' }, 'feed');
   };
 
   if (!rows || rows.length === 0) return null;
