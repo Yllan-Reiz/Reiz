@@ -64,6 +64,9 @@ function AppInner() {
   const [checkingAuth, setCheckingAuth] = useState(true);
   // Onglet à ouvrir quand l'utilisateur tape une notification push
   const [navIntent, setNavIntent] = useState<string | null>(null);
+  // Dernière destination donnée par l'appui sur une notification, et son heure : le retour dans l'app qui suit cet appui
+  // peut recharger le fil (longue absence) ou l'app (mise à jour), et ne doit pas la perdre (05/12/2026).
+  const lastIntent = useRef<{ type: string; at: number } | null>(null);
   // Dernière publication (1.6) : le fil propose alors d'activer les notifications, si elles ne le sont pas.
   const [postedAt, setPostedAt] = useState<number | null>(null);
   // Ami à identifier d'office quand on répond à une séance en duo.
@@ -145,17 +148,26 @@ function AppInner() {
     // Retour dans l'app après une longue absence : le fil affiché date d'hier, avec des liens de photos qui ont pu
     // expirer (les photos ne chargeaient plus, vu dans les journaux du serveur le 23/10). On le recharge, liens neufs.
     let backgroundAt = 0;
+    // Retour dans l'app par l'appui sur une notification, à l'instant (l'appui arrive souvent juste avant ce retour).
+    const tappedJustNow = () => !!lastIntent.current && Date.now() - lastIntent.current.at < 5000;
     const appStateSub = AppState.addEventListener('change', st => {
       if (st === 'background') backgroundAt = Date.now();
       if (st !== 'active') return;
       // Notifications activées dans les Réglages du téléphone pendant l'absence : on range le jeton (1.6).
       if (registeredUserId.current) syncPushToken(registeredUserId.current).catch(() => {});
-      if (updateReady.current && screenRef.current === 'main' && backgroundAt && Date.now() - backgroundAt > APPLY_UPDATE_AFTER_MS) {
+      // Pas de rechargement pour la mise à jour quand on revient par une notification : il effaçait sa destination.
+      // La mise à jour s'appliquera au retour suivant.
+      if (updateReady.current && screenRef.current === 'main' && backgroundAt && Date.now() - backgroundAt > APPLY_UPDATE_AFTER_MS && !tappedJustNow()) {
         Updates.reloadAsync().catch(() => {});
         return;
       }
       endExpiredLiveActivities();
-      if (backgroundAt && Date.now() - backgroundAt > STALE_AFTER_MS) setMainKey(k => k + 1);
+      if (backgroundAt && Date.now() - backgroundAt > STALE_AFTER_MS) {
+        setMainKey(k => k + 1);
+        // Destination de la notification déjà donnée au fil qu'on remplace : on la redonne au fil neuf, sinon le tableau
+        // de la semaine, l'Activité ou l'onglet Amis se perdaient avec l'ancien fil.
+        if (tappedJustNow()) setNavIntent(lastIntent.current!.type);
+      }
       backgroundAt = 0;
     });
 
@@ -216,11 +228,18 @@ function AppInner() {
 
     notifListener.current = Notifications.addNotificationReceivedListener(() => {});
     // Deep link : taper une notification ouvre le bon onglet (envoyé dans data.type par les edge functions)
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(async (response) => {
+    // Un même appui peut arriver deux fois (par l'écouteur, et par le « dernier appui » relu au lancement) : traité une fois.
+    let handledTap = '';
+    const onNotificationTap = async (response: Notifications.NotificationResponse, launch = false) => {
+      const tap = `${response.notification.request.identifier}|${response.notification.date}`;
+      if (tap === handledTap) return;
+      handledTap = tap;
+      try { Notifications.clearLastNotificationResponse(); } catch { /* binaire trop ancien : rien à effacer */ }
       const type = (response.notification.request.content.data as any)?.type;
       // Aucun compte sur ce téléphone (déconnecté, notification encore affichée) : on ne quitte pas l'écran d'accueil.
       // Avant le 30/11/2026, toucher la notification ouvrait un fil vide, sans bouton pour se connecter.
       if (!(await storedUserId())) return;
+      track('notif_open', { type: type ? String(type) : null, launch });
       // Moment Reiz : directement l'écran de publication (il affiche le compte à rebours).
       if (type === 'moment') {
         track('post_open', { from: 'moment' });
@@ -234,8 +253,17 @@ function AppInner() {
         // bannière « X a réagi » fermait la publication : photo et légende perdues.
         setScreen(s => (s === 'post' ? s : 'main'));
         setNavIntent(String(type));
+        lastIntent.current = { type: String(type), at: Date.now() };
       }
-    });
+    };
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(onNotificationTap);
+    // App fermée, lancée par l'appui sur une notification : iOS transmet l'appui avant que l'écouteur ci-dessus existe,
+    // l'événement se perd, et seul le « dernier appui » du module le garde. Constaté le 05/12/2026 avec le bilan du
+    // cercle (le fil s'ouvrait seul) : toutes les notifications touchées app fermée finissaient sur le fil.
+    try {
+      const last = Notifications.getLastNotificationResponse();
+      if (last) onNotificationTap(last, true);
+    } catch { /* binaire trop ancien : seul l'écouteur reste */ }
 
     return () => {
       authListener.subscription.unsubscribe();

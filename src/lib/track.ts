@@ -33,6 +33,9 @@ import { APP_VERSION } from '../constants';
 //   circle_week_open { validated, total, days_left, from }   le tableau s'ouvre (from: pill = pastille de l'en-tête ; push = notification du bilan)
 //   post_open { from: 'circle_week' }                  bouton « Poster ma séance » du tableau, le dernier jour
 //   circle_week_tab  { tab, by, waiting }              onglet affiché (tab: board | waiting ; by: tap | swipe)
+//
+// Notifications (05/12/2026) :
+//   notif_open { type, launch }   notification touchée (type = data.type ; launch = c'est elle qui a lancé l'app fermée)
 
 const PLATFORMS = ['ios', 'android', 'web'];
 
