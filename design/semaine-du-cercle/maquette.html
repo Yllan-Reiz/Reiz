@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette : la semaine du cercle et le premier post</title>
+<!--
+  Maquette du 03/12/2026. Rien de tout cela n'existe dans l'app : c'est un dessin pour juger avant de coder.
+  Tout vient de la charte (DESIGN.md, src/styles.ts) : fond #0a0a0a, cartes #111, blanc seul accent, Inter, verre
+  seulement sur une photo floutée, pastilles L M M J V S D de « Ton cercle cette semaine », icônes Ionicons de l'app.
+
+  Voir un écran seul :  maquette.html?v=390x844&e=fil | tableau | verrou | bilan | inscription | arrivee | tableau2 | bandeau   (ou v=320x693)
+  Voir une planche :                               maquette.html?p=1 (la semaine) | 2 (le premier post) | 3 (les deux emplacements)
+  Images : node rendre.mjs
+-->
+<style>
+@font-face{font-family:Inter;font-weight:400;src:url(../store/fonts/Inter_400Regular.ttf)}
+@font-face{font-family:Inter;font-weight:600;src:url(../store/fonts/Inter_600SemiBold.ttf)}
+@font-face{font-family:Inter;font-weight:700;src:url(../store/fonts/Inter_700Bold.ttf)}
+@font-face{font-family:Inter;font-weight:800;src:url(../store/fonts/Inter_800ExtraBold.ttf)}
+@font-face{font-family:Inter;font-weight:900;src:url(../store/fonts/Inter_900Black.ttf)}
+@font-face{font-family:Ion;src:url(assets/Ionicons.ttf)}
+:root{--ink:#0a0a0a;--card:#111;--surface:#141414;--field:#1a1a1a;--chip:#1e1e1e;--track:#222;--hair:#2a2a2a;--bright:#eee;--soft:#bbb;--body:#a3a3a3;--quiet:#8a8a8a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#000}
+body{color:#fff;font-family:Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+i.ic{font-family:Ion;font-style:normal;font-weight:400;line-height:1;display:inline-block}
+img{display:block}
+
+/* ---------- planches ---------- */
+.planche{display:none;padding:56px 48px 48px;width:max-content}
+.planche h1{font:900 44px/1 Inter;letter-spacing:-1.7px}
+.planche .chapo{font:400 17px/25px Inter;color:var(--body);max-width:820px;margin:14px 0 40px}
+.rang{display:flex;gap:48px;align-items:flex-start}
+.cadre{width:390px}
+.cadre h2{font:800 20px/1.15 Inter;letter-spacing:-.4px;margin:0 0 6px}
+.cadre p{font:400 14px/20px Inter;color:var(--body);height:62px}
+
+/* ---------- le téléphone ---------- */
+.phone{position:relative;width:390px;height:844px;background:var(--ink);overflow:hidden;border-radius:46px;box-shadow:0 0 0 1px rgba(255,255,255,.16)}
+body.seul .phone{width:100vw;height:100vh;border-radius:0;box-shadow:none}
+.calque{position:absolute;inset:0}
+.sb{position:relative;height:54px;display:flex;align-items:center;justify-content:space-between;padding:6px 30px 0;font:600 16px/1 Inter;z-index:5}
+.sb .ile{position:absolute;left:50%;top:11px;width:122px;height:36px;margin-left:-61px;border-radius:999px;background:#000}
+.sb .dr{display:flex;align-items:center;gap:6px;font-size:16px}
+.sb .dr .bat{font-size:24px}
+.hi{position:absolute;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:999px;background:rgba(255,255,255,.55);z-index:9}
+
+.hd{display:flex;align-items:center;justify-content:space-between;padding:0 26px 12px}
+.hd .logo{width:88px;height:36px;margin-left:-8px;object-fit:contain}
+.hd .droite{display:flex;align-items:center;gap:6px}
+.hd .cloche{width:40px;height:40px;display:grid;place-items:center;font-size:26px}
+/* La pastille de la semaine : même gabarit que l'ancienne pastille de série (s.streakBadge). */
+.sem{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:999px;background:var(--chip);border:1px solid var(--hair);font:800 13px/1 Inter}
+.sem span{color:rgba(255,255,255,.55);font-weight:600;white-space:pre}
+.pile{display:flex}
+.pile img{width:24px;height:24px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px #fff;margin-left:-7px}
+.pile img:first-child{margin-left:0}
+
+.fil{padding:4px 16px 0}
+.post{margin-bottom:32px}
+.post .ph{display:flex;align-items:center;gap:10px;padding:0 2px 10px}
+.a40{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#222}
+.post .pn{font:700 14px/18px Inter}
+.post .ps{font:400 12px/16px Inter;color:var(--quiet);margin-top:1px}
+.post .plus{margin-left:auto;font-size:18px;color:rgba(255,255,255,.7);padding-right:4px}
+.post .pp{position:relative;margin:0 -12px;border-radius:22px;overflow:hidden;background:var(--surface);aspect-ratio:2/3}
+.post .pp>img{width:100%;height:100%;object-fit:cover}
+.post .bas{position:absolute;left:12px;right:12px;bottom:14px;display:flex;align-items:flex-end}
+.post .bas .reac{display:flex;margin-right:auto}
+.post .bas .reac img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--ink);margin-left:-10px}
+.post .bas .reac img:first-child{margin-left:0}
+.rond{width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);display:grid;place-items:center;font-size:23px;margin-left:8px}
+
+/* barre du bas : deux pilules de verre et le bouton blanc */
+.nav{position:absolute;left:16px;right:16px;bottom:26px;display:flex;align-items:center;gap:10px;z-index:8}
+.nav .np{position:relative;flex:1;height:64px;border-radius:999px;display:flex;align-items:center;padding:0 6px;background:linear-gradient(170deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 50%,rgba(0,0,0,.16)),rgba(38,38,40,.55);-webkit-backdrop-filter:blur(22px) saturate(150%);backdrop-filter:blur(22px) saturate(150%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 6px 16px rgba(0,0,0,.4)}
+.nav .ni{position:relative;flex:1;height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:rgba(235,235,245,.62);font:700 10px/12px Inter;letter-spacing:.1px}
+.nav .ni i{font-size:22px}
+.nav .ni.on{color:#fff}
+.nav .ni.on::before{content:"";position:absolute;inset:6px 2px;border-radius:999px;background:rgba(255,255,255,.14);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22)}
+.nav .ni>*{position:relative}
+.nav .plusb{flex:none;width:56px;height:56px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:32px;box-shadow:0 0 14px rgba(255,255,255,.18)}
+
+/* ---------- verre (seulement sur une image floutée) ---------- */
+.verre{position:relative;border-radius:28px;background:linear-gradient(165deg,rgba(255,255,255,.14),rgba(255,255,255,.045) 42%,rgba(0,0,0,.14)),rgba(38,38,40,.5);-webkit-backdrop-filter:blur(26px) saturate(150%);backdrop-filter:blur(26px) saturate(150%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.flou{position:absolute;inset:-40px;filter:blur(22px) brightness(.62);transform:scale(1.04)}
+.flou>img{width:100%;height:100%;object-fit:cover}
+.voile{position:absolute;inset:0;background:rgba(10,10,10,.38)}
+
+/* ---------- lignes de la semaine (reprises de WeekSplash et CircleRhythmCard) ---------- */
+.lab{font:700 10px/14px Inter;letter-spacing:1.5px;color:rgba(255,255,255,.55);text-transform:uppercase}
+.wk{display:flex;gap:5px}
+.wk b{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font:800 9px/1 Inter;color:#fff}
+.wk b.h{background:#fff;color:#000}
+.wk b.p{color:rgba(255,255,255,.3)}
+.wk b.t{box-shadow:inset 0 0 0 1.5px #fff}
+.wk b.x{color:rgba(255,255,255,.14)}
+.row{display:flex;align-items:center;gap:12px}
+.row .av{position:relative;flex:none;width:42px;height:42px}
+.row .av img,.row .av .moi{width:42px;height:42px;border-radius:50%;object-fit:cover;background:#222}
+.row .av .moi{display:grid;place-items:center;background:#2a2a2a;font-size:19px;color:rgba(255,255,255,.75)}
+.rk{position:absolute;right:-5px;bottom:-4px;min-width:19px;height:19px;padding:0 3px;border-radius:999px;background:#fff;color:#000;font:900 10.5px/19px Inter;text-align:center;box-shadow:0 0 0 2px #1d1d1f}
+.rc{flex:1;min-width:0}
+.l1{display:flex;align-items:center;gap:8px;min-height:20px}
+.nm{font:700 15px/18px Inter;flex:none}
+.so{flex:1;min-width:0;font:400 13px/18px Inter;color:rgba(255,255,255,.55);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l2{display:flex;align-items:center;justify-content:space-between;margin-top:7px}
+.ct{display:flex;align-items:center;justify-content:flex-end;min-width:40px;height:22px;font:800 14px/18px Inter;white-space:pre}
+.ct span{color:rgba(255,255,255,.5);font-weight:600}
+.ct .ok{width:22px;height:22px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-size:14px}
+.row.toi{margin:-9px -16px;padding:9px 16px;background:rgba(255,255,255,.09)}
+.pil{flex:none;margin-left:auto;height:30px;padding:0 13px;border-radius:999px;background:#fff;color:#000;font:800 12.5px/30px Inter}
+.trait{height:1px;background:rgba(255,255,255,.12)}
+
+/* ---------- le tableau ---------- */
+.tete{display:flex;align-items:flex-start;justify-content:space-between;padding:10px 24px 18px}
+.tete h3{font:900 30px/33px Inter;letter-spacing:-1.1px;margin-top:6px}
+.tete h3 em{font-style:normal;color:rgba(255,255,255,.55)}
+.ferme{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:rgba(255,255,255,.12);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.tab{margin:0 16px;padding:18px 16px;display:flex;flex-direction:column;gap:14px}
+.tab .haut{display:flex;align-items:flex-end;justify-content:space-between}
+.tab .gros{font:900 28px/30px Inter;letter-spacing:-.8px;white-space:pre}
+.tab .gros span{color:rgba(255,255,255,.45)}
+.tab .sous{font:400 13px/18px Inter;color:rgba(255,255,255,.6);margin-top:2px}
+.tab .reste{display:flex;align-items:center;gap:5px;font:700 13px/18px Inter}
+.tab .reste i{font-size:15px;color:rgba(255,255,255,.6)}
+.barre{height:6px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.barre i{display:block;height:6px;border-radius:999px;background:#fff}
+.regle{margin:16px 30px 0;font:400 13px/19px Inter;color:rgba(255,255,255,.6);text-align:center}
+.btn{height:50px;border-radius:16px;background:#fff;color:#000;font:800 15px/50px Inter;text-align:center}
+.lien{font:400 13px/18px Inter;color:var(--quiet);text-align:center}
+
+/* ---------- écran verrouillé ---------- */
+.verrou .fond{position:absolute;inset:0}
+.verrou .fond img{width:100%;height:100%;object-fit:cover;filter:brightness(.8)}
+.verrou .cad{position:absolute;top:66px;left:0;right:0;text-align:center}
+.verrou .cad i{font-size:20px;opacity:.9}
+.verrou .jour{font:600 20px/24px Inter;color:rgba(255,255,255,.88);margin-top:10px}
+.verrou .heure{font:700 94px/96px Inter;letter-spacing:-4px;margin-top:2px}
+.notif{position:absolute;left:10px;right:10px;bottom:142px;border-radius:24px;padding:14px 14px 15px;display:flex;gap:11px}
+.notif .ico{flex:none;width:38px;height:38px;border-radius:9px}
+.notif .nt{display:flex;justify-content:space-between;gap:8px;font:600 15px/20px Inter}
+.notif .nt small{font:400 13px/20px Inter;color:rgba(255,255,255,.6);flex:none}
+.notif .nb{font:400 15px/20px Inter;color:rgba(255,255,255,.92);margin-top:1px}
+.verrou .bt{position:absolute;bottom:48px;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:22px}
+
+/* ---------- inscription et carte d'arrivée ---------- */
+.insc{padding:6px 24px 0;display:flex;flex-direction:column;height:calc(100% - 54px)}
+.insc .haut{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.insc .haut i{width:36px;font-size:22px}
+.insc .prog{flex:1;display:flex;gap:6px}
+.insc .prog b{flex:1;height:3px;border-radius:999px;background:#222}
+.insc .prog b.a{background:#fff}
+.insc h3{font:900 28px/34px Inter;letter-spacing:-.8px;margin-bottom:10px}
+.insc .txt{font:400 14px/22px Inter;color:#999;margin-bottom:22px}
+.champ{margin-top:12px;background:var(--field);border:1.5px solid var(--hair);border-radius:14px;padding:14px;font:400 14px/18px Inter;color:var(--quiet)}
+.insc .bas{margin-top:auto;padding-bottom:40px}
+.insc .bas .lien{padding:14px 0 0}
+.arr{background:var(--card);border-radius:22px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);padding:18px}
+.arr .qui{display:flex;align-items:center;gap:14px;margin-top:12px}
+.arr .qui img{flex:none;width:56px;height:56px;border-radius:50%;object-fit:cover}
+.arr .gt{font:900 24px/26px Inter;letter-spacing:-.9px}
+.arr .gs{font:400 14px/19px Inter;color:rgba(255,255,255,.7);margin-top:3px}
+.arr .sm{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.1)}
+.arr .pre{font:400 13px/18px Inter;color:rgba(255,255,255,.55);margin-top:8px}
+.arr .enc{display:flex;align-items:center;gap:10px;margin-top:16px}
+.arr .enc .pile img{width:28px;height:28px;box-shadow:0 0 0 2px var(--card)}
+.arr .enc .qt{flex:1;min-width:0;font:600 13px/17px Inter;color:var(--soft)}
+.arr .enc .rond{width:44px;height:44px;background:rgba(255,255,255,.06);font-size:21px;margin-left:0}
+.sousc{padding:12px 2px 0}
+.sousc .v{font:600 13px/18px Inter;color:var(--soft);margin-bottom:3px}
+.sousc .a{font:400 13px/18px Inter;color:var(--quiet)}
+
+/* ---------- variante : bandeau en haut du fil ---------- */
+.bandeau{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:22px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.09);padding:14px 12px 14px 16px;margin-bottom:16px}
+.bandeau .bt2{font:800 14px/19px Inter;margin-top:5px;white-space:pre}
+.bandeau .bt2 span{font-weight:400;color:rgba(255,255,255,.55)}
+.bandeau>div:first-child{min-width:0}
+.bandeau .pile{margin-left:auto;flex:none}
+.bandeau .pile img{width:28px;height:28px;box-shadow:0 0 0 2px var(--card);margin-left:-9px}
+.bandeau .pile img.non{filter:grayscale(1) brightness(.5)}
+.bandeau>i{font-size:16px;color:rgba(255,255,255,.5)}
+
+/* ---------- petits écrans (320 points de large, affichage agrandi) ---------- */
+@media (max-width:350px){
+  .sb{padding:6px 22px 0;height:48px}.sb .ile{width:104px;height:32px;margin-left:-52px;top:9px}
+  .hd{padding:0 22px 10px}.hd .logo{width:80px;height:33px}
+  .sem{padding:5px 10px 5px 5px;gap:6px}
+  .wk{gap:3px}.wk b{width:18px;height:18px}
+  .tete{padding:6px 20px 12px}.tete h3{font-size:25px;line-height:28px;letter-spacing:-.9px}
+  .l1 .so.cede{display:none}
+  .bandeau .delai{display:none}.bandeau{padding:13px 10px 13px 14px}
+  .nav .np{padding:0 4px}
+  .tab{margin:0 12px;padding:14px 14px;gap:11px}
+  .row{gap:10px}.row.toi{margin:-7px -14px;padding:7px 14px}
+  .regle{margin:10px 20px 0}
+  .nav{left:12px;right:12px;bottom:22px}
+  .insc{padding:4px 20px 0}.insc .haut{margin-bottom:18px}.insc h3{font-size:25px;line-height:30px}.insc .txt{margin-bottom:16px;font-size:13.5px;line-height:20px}
+  .insc .bas{padding-bottom:30px}
+  .arr{padding:15px}.arr .qui img{width:48px;height:48px}
+  .verrou .heure{font-size:80px;line-height:84px}.verrou .cad{top:54px}.notif{bottom:120px}
+  .bandeau .pile img{width:24px;height:24px}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ PLANCHE 1 : la semaine du cercle ============ -->
+<section class="planche" id="p1">
+  <h1>La semaine du cercle</h1>
+  <p class="chapo">Du lundi au dimanche, chacun joue son propre objectif. Le premier qui valide sa semaine est premier. Dimanche à 18 h, tout le cercle reçoit le bilan en même temps. Lundi, tout repart à zéro.</p>
+  <div class="rang">
+
+    <div class="cadre"><h2>1. Le fil, un jeudi</h2>
+      <p>Rien n'est ajouté au-dessus des posts. Une pastille à côté de la cloche : 2 amis sur 5 ont déjà validé leur semaine.</p>
+      <div class="phone" data-e="fil">
+        <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+        <div class="hd"><img class="logo" src="assets/ecriture-reiz-blanc.png" alt="Reiz"><div class="droite">
+          <div class="sem"><div class="pile"><img src="assets/lea.jpg" alt=""><img src="assets/ines.jpg" alt=""></div><div>2<span> / 5</span></div></div>
+          <div class="cloche"><i class="ic">&#xf47f;</i></div></div></div>
+        <div class="fil">
+          <div class="post">
+            <div class="ph"><img class="a40" src="assets/tom.jpg" alt=""><div><div class="pn">Tom</div><div class="ps">il y a 2 h</div></div><i class="ic plus">&#xf2ce;</i></div>
+            <div class="pp"><img src="assets/seance.jpg" alt="">
+              <div class="bas"><div class="reac"><img src="assets/lea.jpg" alt=""><img src="assets/sam.jpg" alt=""></div><div class="rond"><i class="ic">&#xf215;</i></div><div class="rond"><i class="ic">&#xf362;</i></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="nav"><div class="np"><div class="ni on"><i class="ic">&#xf382;</i><span>Accueil</span></div><div class="ni"><i class="ic">&#xf121;</i><span>Objectifs</span></div></div><div class="plusb"><i class="ic">&#xf103;</i></div><div class="np"><div class="ni"><i class="ic">&#xf4a6;</i><span>Amis</span></div><div class="ni"><i class="ic">&#xf4a5;</i><span>Profil</span></div></div></div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+    <div class="cadre"><h2>2. Le tableau</h2>
+      <p>On touche la pastille. Classés par ordre d'arrivée, chacun sur son propre objectif : 2 sur 2 vaut autant que 5 sur 5.</p>
+      <div class="phone" data-e="tableau">
+        <div class="flou" data-copie="fil"></div><div class="voile"></div>
+        <div class="calque">
+          <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+          <div class="tete"><div><div class="lab">Semaine du 30 novembre</div><h3>La semaine<br>du cercle</h3></div><div class="ferme"><i class="ic">&#xf24a;</i></div></div>
+          <div class="verre tab">
+            <div class="haut"><div><div class="gros">2<span> / 5</span></div><div class="sous">ont validé leur semaine</div></div><div class="reste"><i class="ic">&#xf5de;</i>Encore 4 jours</div></div>
+            <div class="barre"><i style="width:40%"></i></div>
+            <div class="lab">Semaine validée</div>
+            <div class="row"><div class="av"><img src="assets/lea.jpg" alt=""><span class="rk">1</span></div><div class="rc"><div class="l1"><span class="nm">Léa</span><span class="so">validée mercredi</span></div><div class="l2"><div class="wk" data-h="0,2" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/ines.jpg" alt=""><span class="rk">2</span></div><div class="rc"><div class="l1"><span class="nm">Inès</span><span class="so">validée aujourd'hui</span></div><div class="l2"><div class="wk" data-h="1,3" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="trait"></div>
+            <div class="lab">Encore en course</div>
+            <div class="row"><div class="av"><img src="assets/tom.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Tom</span><span class="so">reste 1 séance</span></div><div class="l2"><div class="wk" data-h="0,2" data-t="3"></div><div class="ct">2<span> / 3</span></div></div></div></div>
+            <div class="row toi"><div class="av"><div class="moi"><i class="ic">&#xf4a5;</i></div></div><div class="rc"><div class="l1"><span class="nm">Toi</span><span class="so">reste 2 séances</span></div><div class="l2"><div class="wk" data-h="1" data-t="3"></div><div class="ct">1<span> / 3</span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/sam.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Sam</span><span class="so cede">6 j sans séance</span><span class="pil">Relancer</span></div><div class="l2"><div class="wk" data-h="" data-t="3"></div><div class="ct">0<span> / 3</span></div></div></div></div>
+          </div>
+          <div class="regle">Bilan dimanche à 18 h. Lundi, tout repart à zéro.</div>
+        </div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+    <div class="cadre"><h2>3. Dimanche, 18 h</h2>
+      <p>Tout le cercle reçoit le bilan en même temps. Il dit où en est le cercle, et où tu en es toi.</p>
+      <div class="phone verrou" data-e="verrou">
+        <div class="fond"><img src="assets/fond-verrou.jpg" alt=""></div>
+        <div class="cad"><i class="ic">&#xf3c7;</i><div class="jour">dimanche 6 décembre</div><div class="heure">18:00</div></div>
+        <div class="verre notif"><img class="ico" src="assets/icon.png" alt=""><div style="flex:1;min-width:0"><div class="nt"><span>Bilan du cercle</span><small>maintenant</small></div><div class="nb">3 sur 5 ont validé leur semaine. Léa a fini la première. Il te manque 1 séance, tu as jusqu'à minuit.</div></div></div>
+        <div class="verre bt" style="left:46px"><i class="ic">&#xf31c;</i></div><div class="verre bt" style="right:46px"><i class="ic">&#xf1db;</i></div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+    <div class="cadre"><h2>4. Le bilan</h2>
+      <p>On ouvre la notification. Qui a validé, dans quel ordre, et qui peut encore le faire avant minuit.</p>
+      <div class="phone" data-e="bilan">
+        <div class="flou"><img src="assets/salle.jpg" alt=""></div><div class="voile"></div>
+        <div class="calque">
+          <div class="sb"><span>18:01</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+          <div class="tete"><div><div class="lab">Bilan de la semaine</div><h3>3 sur 5 ont validé.<br><em>Tu as jusqu'à minuit.</em></h3></div><div class="ferme"><i class="ic">&#xf24a;</i></div></div>
+          <div class="verre tab">
+            <div class="lab">Ont validé</div>
+            <div class="row"><div class="av"><img src="assets/lea.jpg" alt=""><span class="rk">1</span></div><div class="rc"><div class="l1"><span class="nm">Léa</span><span class="so">dès mercredi</span></div><div class="l2"><div class="wk" data-h="0,2" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/ines.jpg" alt=""><span class="rk">2</span></div><div class="rc"><div class="l1"><span class="nm">Inès</span><span class="so">jeudi</span></div><div class="l2"><div class="wk" data-h="1,3" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/tom.jpg" alt=""><span class="rk">3</span></div><div class="rc"><div class="l1"><span class="nm">Tom</span><span class="so">samedi</span></div><div class="l2"><div class="wk" data-h="0,2,5" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="trait"></div>
+            <div class="lab">Pas encore</div>
+            <div class="row toi"><div class="av"><div class="moi"><i class="ic">&#xf4a5;</i></div></div><div class="rc"><div class="l1"><span class="nm">Toi</span><span class="so">reste 1 séance</span></div><div class="l2"><div class="wk" data-h="1,4" data-t="6"></div><div class="ct">2<span> / 3</span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/sam.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Sam</span><span class="so cede">reste 2 séances</span><span class="pil">Relancer</span></div><div class="l2"><div class="wk" data-h="5" data-t="6"></div><div class="ct">1<span> / 3</span></div></div></div></div>
+          </div>
+          <div style="margin:18px 16px 0"><div class="btn">Poster ma séance</div></div>
+          <div class="regle" style="margin-top:12px">Lundi, tout repart à zéro.</div>
+        </div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============ PLANCHE 2 : le premier post, dès l'inscription ============ -->
+<section class="planche" id="p2">
+  <h1>Le premier post, dès l'inscription</h1>
+  <p class="chapo">Aujourd'hui un nouveau doit attendre sa première séance pour exister dans le fil, et 37 membres sur 67 n'ont jamais posté. Ici il annonce son objectif tout de suite, ses amis l'encouragent, et il entre dans la semaine du cercle le jour même.</p>
+  <div class="rang">
+
+    <div class="cadre"><h2>5. Chez le nouveau, à l'inscription</h2>
+      <p>La carte est déjà remplie avec ce qu'il vient de choisir. Un bouton, pas de photo, pas de séance à faire.</p>
+      <div class="phone" data-e="inscription">
+        <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+        <div class="insc">
+          <div class="haut"><i class="ic">&#xf127;</i><div class="prog"><b class="a"></b><b class="a"></b><b class="a"></b><b class="a"></b><b></b></div></div>
+          <h3>Annonce-le<br>à ton cercle.</h3>
+          <div class="txt">Pas besoin d'avoir fait une séance. Tes amis voient que tu te lances et peuvent t'encourager.</div>
+          <div class="arr">
+            <div class="lab">Vient d'arriver</div>
+            <div class="qui"><img src="assets/malo.jpg" alt=""><div><div class="gt">Malo se lance.</div><div class="gs">Musculation, 3 fois par semaine</div></div></div>
+            <div class="sm"><div class="wk" data-h="" data-t="3" data-debut="3"></div><div class="ct">0<span> / 2</span></div></div>
+            <div class="pre">Première semaine : 2 séances d'ici dimanche.</div>
+          </div>
+          <div class="champ">Un mot pour ton cercle (facultatif)</div>
+          <div class="bas"><div class="btn">Publier</div><div class="lien">Plus tard</div></div>
+        </div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+    <div class="cadre"><h2>6. Chez ses amis, dans le fil</h2>
+      <p>Une carte d'arrivée, pas une séance : elle ne compte pas dans sa semaine. Elle sert à lui dire bonjour.</p>
+      <div class="phone" data-e="arrivee">
+        <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+        <div class="hd"><img class="logo" src="assets/ecriture-reiz-blanc.png" alt="Reiz"><div class="droite">
+          <div class="sem"><div class="pile"><img src="assets/lea.jpg" alt=""><img src="assets/ines.jpg" alt=""></div><div>2<span> / 6</span></div></div>
+          <div class="cloche"><i class="ic">&#xf47f;</i></div></div></div>
+        <div class="fil">
+          <div class="post" style="margin-bottom:28px">
+            <div class="arr">
+              <div class="lab">Vient d'arriver</div>
+              <div class="qui"><img src="assets/malo.jpg" alt=""><div><div class="gt">Malo se lance.</div><div class="gs">Musculation, 3 fois par semaine</div></div></div>
+              <div class="sm"><div class="wk" data-h="" data-t="3" data-debut="3"></div><div class="ct">0<span> / 2</span></div></div>
+              <div class="enc"><div class="pile"><img src="assets/lea.jpg" alt=""><img src="assets/tom.jpg" alt=""></div><div class="qt">Léa et Tom l'encouragent</div><div class="rond"><i class="ic">&#xf215;</i></div><div class="rond"><i class="ic">&#xf362;</i></div></div>
+            </div>
+            <div class="sousc"><div class="v">Voir les 2 commentaires</div><div class="a">Ajouter un commentaire</div></div>
+          </div>
+          <div class="post">
+            <div class="ph"><img class="a40" src="assets/lea.jpg" alt=""><div><div class="pn">Léa</div><div class="ps">il y a 3 h</div></div><i class="ic plus">&#xf2ce;</i></div>
+            <div class="pp"><img src="assets/halteres.jpg" alt=""></div>
+          </div>
+        </div>
+        <div class="nav"><div class="np"><div class="ni on"><i class="ic">&#xf382;</i><span>Accueil</span></div><div class="ni"><i class="ic">&#xf121;</i><span>Objectifs</span></div></div><div class="plusb"><i class="ic">&#xf103;</i></div><div class="np"><div class="ni"><i class="ic">&#xf4a6;</i><span>Amis</span></div><div class="ni"><i class="ic">&#xf4a5;</i><span>Profil</span></div></div></div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+    <div class="cadre"><h2>7. Le même jour, dans le tableau</h2>
+      <p>Il a sa ligne tout de suite. Arrivé un jeudi, sa première semaine demande 2 séances au lieu de 3.</p>
+      <div class="phone" data-e="tableau2">
+        <div class="flou" data-copie="arrivee"></div><div class="voile"></div>
+        <div class="calque">
+          <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+          <div class="tete"><div><div class="lab">Semaine du 30 novembre</div><h3>La semaine<br>du cercle</h3></div><div class="ferme"><i class="ic">&#xf24a;</i></div></div>
+          <div class="verre tab">
+            <div class="haut"><div><div class="gros">2<span> / 6</span></div><div class="sous">ont validé leur semaine</div></div><div class="reste"><i class="ic">&#xf5de;</i>Encore 4 jours</div></div>
+            <div class="barre"><i style="width:33.3%"></i></div>
+            <div class="lab">Semaine validée</div>
+            <div class="row"><div class="av"><img src="assets/lea.jpg" alt=""><span class="rk">1</span></div><div class="rc"><div class="l1"><span class="nm">Léa</span><span class="so">validée mercredi</span></div><div class="l2"><div class="wk" data-h="0,2" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/ines.jpg" alt=""><span class="rk">2</span></div><div class="rc"><div class="l1"><span class="nm">Inès</span><span class="so">validée aujourd'hui</span></div><div class="l2"><div class="wk" data-h="1,3" data-fini="1"></div><div class="ct"><span class="ok"><i class="ic">&#xf21d;</i></span></div></div></div></div>
+            <div class="trait"></div>
+            <div class="lab">Encore en course</div>
+            <div class="row"><div class="av"><img src="assets/tom.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Tom</span><span class="so">reste 1 séance</span></div><div class="l2"><div class="wk" data-h="0,2" data-t="3"></div><div class="ct">2<span> / 3</span></div></div></div></div>
+            <div class="row toi"><div class="av"><div class="moi"><i class="ic">&#xf4a5;</i></div></div><div class="rc"><div class="l1"><span class="nm">Toi</span><span class="so">reste 2 séances</span></div><div class="l2"><div class="wk" data-h="1" data-t="3"></div><div class="ct">1<span> / 3</span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/malo.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Malo</span><span class="so">arrivé aujourd'hui</span></div><div class="l2"><div class="wk" data-h="" data-t="3" data-debut="3"></div><div class="ct">0<span> / 2</span></div></div></div></div>
+            <div class="row"><div class="av"><img src="assets/sam.jpg" alt=""></div><div class="rc"><div class="l1"><span class="nm">Sam</span><span class="so cede">6 j sans séance</span><span class="pil">Relancer</span></div><div class="l2"><div class="wk" data-h="" data-t="3"></div><div class="ct">0<span> / 3</span></div></div></div></div>
+          </div>
+        </div>
+        <div class="hi"></div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ============ PLANCHE 3 : où la mettre dans le fil ============ -->
+<section class="planche" id="p3">
+  <h1>Où la mettre dans le fil</h1>
+  <p class="chapo">Le haut du fil est déjà chargé : c'est pour ça que « Cercle du jour » a été retirée le 2 décembre. Deux façons de montrer la semaine du cercle.</p>
+  <div class="rang">
+    <div class="cadre"><h2>A. Une pastille dans l'en-tête (mon choix)</h2>
+      <p>Aucune place prise dans le fil. Le premier post reste en haut. Plus discret.</p>
+      <div class="phone" data-copie="fil"></div>
+    </div>
+    <div class="cadre"><h2>B. Un bandeau en haut du fil</h2>
+      <p>Plus visible, on voit qui a validé. Mais le premier post descend de 80 points.</p>
+      <div class="phone" data-e="bandeau">
+        <div class="sb"><span>9:41</span><div class="ile"></div><div class="dr"><i class="ic">&#xf208;</i><i class="ic">&#xf631;</i><i class="ic bat">&#xf187;</i></div></div>
+        <div class="hd"><img class="logo" src="assets/ecriture-reiz-blanc.png" alt="Reiz"><div class="droite"><div class="cloche"><i class="ic">&#xf47f;</i></div></div></div>
+        <div class="fil">
+          <div class="bandeau"><div><div class="lab">La semaine du cercle</div><div class="bt2">2 / 5 ont validé<span class="delai">, reste 4 jours</span></div></div>
+            <div class="pile"><img src="assets/lea.jpg" alt=""><img src="assets/ines.jpg" alt=""><img class="non" src="assets/tom.jpg" alt=""><img class="non" src="assets/sam.jpg" alt=""></div><i class="ic">&#xf23b;</i></div>
+          <div class="post">
+            <div class="ph"><img class="a40" src="assets/tom.jpg" alt=""><div><div class="pn">Tom</div><div class="ps">il y a 2 h</div></div><i class="ic plus">&#xf2ce;</i></div>
+            <div class="pp"><img src="assets/seance.jpg" alt="">
+              <div class="bas"><div class="reac"><img src="assets/lea.jpg" alt=""><img src="assets/sam.jpg" alt=""></div><div class="rond"><i class="ic">&#xf215;</i></div><div class="rond"><i class="ic">&#xf362;</i></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="nav"><div class="np"><div class="ni on"><i class="ic">&#xf382;</i><span>Accueil</span></div><div class="ni"><i class="ic">&#xf121;</i><span>Objectifs</span></div></div><div class="plusb"><i class="ic">&#xf103;</i></div><div class="np"><div class="ni"><i class="ic">&#xf4a6;</i><span>Amis</span></div><div class="ni"><i class="ic">&#xf4a5;</i><span>Profil</span></div></div></div>
+        <div class="hi"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+// Copies : un écran repris ailleurs (le fil flouté derrière le tableau, le fil A dans la planche 3).
+document.querySelectorAll('[data-copie]').forEach(el => {
+  const src = document.querySelector('.phone[data-e="' + el.dataset.copie + '"]');
+  if (src) el.innerHTML = src.innerHTML;
+});
+// Pastilles L M M J V S D. data-h : jours avec séance (0 = lundi), data-t : aujourd'hui, data-fini : semaine validée,
+// data-debut : premier jour compté (les jours d'avant l'arrivée restent éteints).
+const L = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+document.querySelectorAll('.wk').forEach(w => {
+  const h = (w.dataset.h || '').split(',').filter(Boolean).map(Number);
+  const t = w.dataset.t === undefined ? -1 : +w.dataset.t, fini = !!w.dataset.fini, debut = +(w.dataset.debut || 0);
+  w.innerHTML = L.map((l, i) => {
+    let c = '';
+    if (i < debut) c = 'x'; else if (h.includes(i)) c = 'h'; else if (fini) c = 'p'; else if (i === t) c = 't'; else if (i < t) c = 'p';
+    return '<b class="' + c + '">' + l + '</b>';
+  }).join('');
+});
+// Modes d'affichage.
+const q = new URLSearchParams(location.search);
+if (q.get('v')) {
+  // Chrome n'accepte pas de fenêtre de moins de 500 de large : pour voir un écran à 390 ou 320, on le met dans un cadre.
+  const [w, h] = q.get('v').split('x');
+  document.body.innerHTML = '<iframe src="maquette.html?e=' + q.get('e') + '" style="display:block;border:0;width:' + w + 'px;height:' + h + 'px"></iframe>';
+} else if (q.get('e')) {
+  const ph = document.querySelector('.phone[data-e="' + q.get('e') + '"]');
+  document.body.classList.add('seul');
+  document.body.innerHTML = '';
+  document.body.appendChild(ph);
+} else {
+  const p = document.getElementById('p' + (q.get('p') || '1'));
+  if (p) p.style.display = 'block';
+}
+</script>
+</body>
+</html>

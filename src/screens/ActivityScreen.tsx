@@ -209,7 +209,7 @@ function ActionCard({ icon, title, sub, button, faces, onPress }: { icon: any; t
   );
 }
 
-export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost }: {
+export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost, weekBoard }: {
   /** true : s'affiche par-dessus la page en cours (floutée) au lieu d'un fond à part. */
   overlay?: boolean;
   /** Navigation fluide : un profil est ouvert par-dessus l'Activité, qui reste montée. La vidéo du post s'arrête. */
@@ -223,6 +223,8 @@ export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, o
   onDuoReply?: (authorId: string) => void;
   /** Astuce du jour : ouvre la publication (« Poster à deux »). */
   onPost?: () => void;
+  /** La semaine du cercle est affichée dans l'en-tête du fil : sa carte jumelle d'ici (« Ton cercle cette semaine ») s'efface. */
+  weekBoard?: boolean;
 }) {
   const tip = FEATURES.activityTips ? tipOfTheDay() : null;
   // Quelqu'un du cercle décroche : la carte du cercle (et son bouton « Relancer ») passe devant l'astuce du jour.
@@ -425,9 +427,10 @@ export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, o
         />
       ))}
       {/* Ce qui était en haut du fil : le cercle, la salle, les duels. Compact, avant les notifications. */}
-      {tip && !someoneToNudge
+      {/* Avec la semaine du cercle (pastille de l'en-tête), la carte du cercle ferait doublon : il reste l'astuce du jour. */}
+      {tip && (weekBoard || !someoneToNudge)
         ? <ActivityTip tip={tip} onAction={a => (a === 'friends' ? onOpenFriends() : onPost?.())} />
-        : <CircleRhythmCard onOpenProfile={onViewProfile} reloadKey={rhythmKey} />}
+        : weekBoard ? null : <CircleRhythmCard onOpenProfile={onViewProfile} reloadKey={rhythmKey} />}
       <PresenceCard compact />
       {FEATURES.duels && <DuelBanner onOpenProfile={onViewProfile} reloadKey={rhythmKey} />}
       {FEATURES.duels && <ChallengeFriendButton onSent={() => setRhythmKey(k => k + 1)} />}

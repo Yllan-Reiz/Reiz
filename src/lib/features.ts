@@ -189,7 +189,27 @@ export const FEATURES = {
    *  ANDROID : allumé aussi (une image et des lignes de liste déjà utilisées ailleurs, pas de nouvel écran), mais
    *  jamais vu sur un vrai Android au 01/12/2026. Pour le couper là-bas : `Platform.OS !== 'android'`. */
   ambassadors: true,
+
+  // ---- La semaine du cercle (03/12/2026, enquête « pourquoi peu de monde revient »). À `false` : rien à l'écran.
+  /** Du lundi au dimanche, chacun joue son propre objectif (son nombre de séances par semaine) :
+   *  1. une pastille dans l'en-tête du fil, à côté de la cloche : « 2 / 5 », combien ont validé leur semaine ;
+   *  2. en la touchant, le tableau de la semaine par-dessus le fil : ceux qui ont validé, par ordre d'arrivée
+   *     (le premier qui valide est premier), puis ceux qui sont encore en course, sans rang ; ta ligne y est aussi.
+   *  Comptent dans la semaine : toi, et tes amis qui ont posté au moins une fois sur les 30 derniers jours.
+   *  Tout est calculé sur le téléphone avec ce que l'app lit déjà (lib/rhythm.ts), rien n'est ajouté au serveur.
+   *  Pas encore fait : le bilan du dimanche à 18 h (notification à tout le cercle) et la carte d'arrivée d'un nouveau.
+   *  Maquette : design/semaine-du-cercle. Code : lib/circleWeek.ts, components/CircleWeek.tsx, Main.tsx (l'en-tête).
+   *  Dans le code, toujours passer par `circleWeekOn(pseudo)`, jamais par cette ligne. */
+  circleWeek: false,
 } as const;
+
+/** Les comptes qui essaient la semaine du cercle tant que l'interrupteur est éteint (03/12/2026 : Yllan seul). */
+export const CIRCLE_WEEK_TESTERS = ['yllan'];
+
+/** Vrai si ce compte voit la pastille et le tableau de la semaine du cercle. */
+export function circleWeekOn(username?: string | null): boolean {
+  return FEATURES.circleWeek || (!!username && CIRCLE_WEEK_TESTERS.includes(username.toLowerCase()));
+}
 
 /** Les comptes qui essaient l'écran de fin de séance dans l'app publiée (01/12/2026 : Yllan seul, à sa demande). */
 export const CELEBRATION_TESTERS = ['yllan'];

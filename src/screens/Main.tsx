@@ -48,7 +48,9 @@ import { ObjectiveEditSheet } from '../components/ObjectiveEditSheet';
 import { ObjectivesTab } from '../components/ObjectivesTab';
 import { useCloseCircle } from '../lib/closeCircle';
 import { t, unitLabel, dirIcon, isRTL } from '../i18n';
-import { FEATURES, DISCOVER_MAX_FRIENDS } from '../lib/features';
+import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
+import { loadCircleWeek, type CircleWeek } from '../lib/circleWeek';
+import { CircleWeekPill, CircleWeekBoard } from '../components/CircleWeek';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { healMyBlurhashes } from '../lib/blurhash';
 import { InviteCircleCard } from '../components/InviteCircleCard';
@@ -205,10 +207,12 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   const [pendingCount, setPendingCount] = useState(0);
   // Fil d'activité (cœur en haut à droite) et nombre d'éléments non lus.
   const [showActivity, setShowActivity] = useState(false);
+  // La semaine du cercle (FEATURES.circleWeek) : son tableau s'ouvre par-dessus le fil, comme l'Activité.
+  const [showWeekBoard, setShowWeekBoard] = useState(false);
   // Navigation fluide : le fil reste monté sous les autres onglets, sous l'Activité et sous un profil. Il n'est
   // « à l'écran » que si rien ne le recouvre : c'est ce qui autorise ses vidéos et ses animations à tourner.
   // Interrupteur éteint : toujours vrai (le fil n'existe que quand on le regarde).
-  const feedFocused = !layered || (tab === 'feed' && !profileOpen && !showActivity);
+  const feedFocused = !layered || (tab === 'feed' && !profileOpen && !showActivity && !showWeekBoard);
   // Chaque retour sur le fil : ses cartes du haut se relisent en douce (avant, elles étaient reconstruites).
   const [feedFocusKey, setFeedFocusKey] = useState(0);
   const feedWasFocused = useRef(true);
@@ -233,6 +237,37 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   const [duelKey, setDuelKey] = useState(0);
   // Relit les rythmes finis du cercle (carte du fil) : au rafraîchissement et quand un bilan vient de clore le mien.
   const [winsKey, setWinsKey] = useState(0);
+  // La semaine du cercle (03/12/2026) : la pastille de l'en-tête et son tableau. Relue à chaque retour sur le fil et
+  // quand ma propre semaine avance ; le geste « tirer pour actualiser » (winsKey) relit aussi les séances des amis.
+  const [myUsername, setMyUsername] = useState<string | null>(null);
+  const [myName, setMyName] = useState<string | null>(null);
+  const [circleWeek, setCircleWeek] = useState<CircleWeek | null>(null);
+  const weekOn = circleWeekOn(myUsername);
+  // La pastille s'affiche : il y a au moins un ami dans la semaine. Sert aussi à retirer la carte jumelle de l'Activité.
+  const weekPill = weekOn && !!circleWeek && circleWeek.total >= 2;
+  const weekForced = useRef(0);
+  // Notification du bilan (dimanche 18 h, data.type « circle_week ») touchée : l'heure de l'appui. Le tableau s'ouvre
+  // dès que la semaine est lue. Un compte sans la semaine du cercle reste sur le fil (rien ne s'ouvre, rien ne casse).
+  const [weekAsk, setWeekAsk] = useState(0);
+  const weekAsked = useRef(0);
+  useEffect(() => {
+    if (!weekOn || !userId) return;
+    let alive = true;
+    // Relu sur le serveur après une victoire, et quand on arrive par la notification (les chiffres annoncés sont ceux de 18 h).
+    const force = winsKey !== weekForced.current || (weekAsk !== 0 && weekAsk !== weekAsked.current);
+    weekForced.current = winsKey;
+    weekAsked.current = weekAsk;
+    loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, [weekOn, userId, winsKey, feedFocusKey, week?.done, weekAsk]);
+  useEffect(() => {
+    if (!weekAsk || !weekPill || !circleWeek) return;
+    setWeekAsk(0);
+    // Semaine arrivée trop tard (réseau lent), ou parti ailleurs entre-temps : on n'ouvre rien par surprise.
+    if (Date.now() - weekAsk > 15000 || tab !== 'feed' || showActivity || profileOpen || showWeekBoard) return;
+    track('circle_week_open', { validated: circleWeek.validated, total: circleWeek.total, days_left: circleWeek.daysLeft, from: 'push' }, 'feed');
+    setShowWeekBoard(true);
+  }, [weekAsk, weekPill, circleWeek]);
   // Flou du fil (15/11/2026) : rien posté depuis 7 jours, compte de plus de 3 jours. Relu à chaque chargement du fil.
   const [feedLocked, setFeedLocked] = useState(false);
   // Le fil montre 7 jours (petit cercle) : les textes « dernières 24 h » et « pour aujourd'hui » suivent.
@@ -645,8 +680,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       }
       lastCounts.current = Date.now();
       // Ta photo : celle d'origine (déjà allégée à l'envoi), sans attendre une version réduite par le serveur.
-      supabase.from('users').select('avatar_url, full_name, created_at').eq('id', uid).single().then(async ({ data: me }) => {
+      supabase.from('users').select('avatar_url, full_name, username, created_at').eq('id', uid).single().then(async ({ data: me }) => {
         setMe({ name: me?.full_name ?? null });
+        setMyName(me?.full_name ?? null); setMyUsername(me?.username ?? null);
         setAccountSince(me?.created_at ?? null);
         if (me?.avatar_url) { const url = await signOne(me.avatar_url); setMyAvatar(url); setMe({ avatar: url }); }
       });
@@ -672,6 +708,10 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     setProfileStack([]);
     // Les nouveaux push envoient « activity » : on ouvre directement le fil d'activité.
     setShowActivity(navIntent === 'activity');
+    // Bilan du cercle : le fil, puis le tableau de la semaine (voir weekAsk). Toute autre notification le referme,
+    // sinon l'Activité s'ouvrait cachée dessous.
+    if (navIntent === 'circle_week') setWeekAsk(Date.now());
+    else { setWeekAsk(0); setShowWeekBoard(false); }
     // Objectif atteint puis « Nouvel objectif » : l'onglet des objectifs, création ouverte.
     // Notification « fixe ton premier objectif » : sans objectif, c'est le parcours de l'accueil qui s'ouvre.
     if (navIntent === 'new_objective') { setTab('objectives'); openCreate(); onNavIntentHandled?.(); return; }
@@ -762,7 +802,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   seenTabs.add(tab);
   const tabMounted = (name: string) => (layered ? seenTabs.has(name) : tab === name);
   // Un onglet est « actif » s'il est à l'écran et que rien ne le recouvre (ni profil, ni Activité).
-  const tabActive = (name: string) => tab === name && !profileOpen && !showActivity;
+  const tabActive = (name: string) => tab === name && !profileOpen && !showActivity && !showWeekBoard;
   // L'activité s'ouvre PAR-DESSUS la page où tu es (le fil, les objectifs, les amis...) : le verre floute cette
   // page au lieu de la remplacer par un fond à part. Elle reste montée dessous, tu la retrouves intacte en fermant.
   const activityLayer = showActivity ? (
@@ -772,6 +812,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       covered={profileOpen}
       currentUserId={userId}
       backdropUrl={myAvatar}
+      weekBoard={weekPill}
       onClose={() => { setShowActivity(false); setUnreadCount(0); setAppBadge(0); askNotifs('reaction', 450); }}
       onViewProfile={openProfile}
       onOpenFriends={() => { setShowActivity(false); setUnreadCount(0); setTab('friends'); }}
@@ -814,6 +855,14 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
         )}
         <Image source={require('../../assets/ecriture-reiz-blanc.png')} style={s.headerLogo} resizeMode="contain" />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          {/* La semaine du cercle : sur le fil seulement, et seulement s'il y a au moins un ami dans la semaine. */}
+          {weekPill && tab === 'feed' && !!circleWeek && (
+            <CircleWeekPill
+              data={circleWeek}
+              me={{ name: myName, avatar: myAvatar }}
+              onPress={() => { track('circle_week_open', { validated: circleWeek.validated, total: circleWeek.total, days_left: circleWeek.daysLeft, from: 'pill' }, 'feed'); setShowWeekBoard(true); }}
+            />
+          )}
           <TouchableOpacity
             onPress={() => setShowActivity(true)}
             style={s.headerIconBtn}
@@ -1068,6 +1117,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
         </View>
       </View>
       {activityLayer}
+      {weekOn && showWeekBoard && !!circleWeek && (
+        <CircleWeekBoard data={circleWeek} me={{ name: myName, avatar: myAvatar }} onClose={() => setShowWeekBoard(false)} onOpenProfile={openProfile} onPost={() => { setShowWeekBoard(false); onPost({ from: 'circle_week' }); }} />
+      )}
       {/* Navigation fluide : les profils en calque, par-dessus tout le reste (Activité comprise). Toute la pile reste
           montée : en revenant du profil d'un ami d'ami, on retrouve le premier profil là où on l'avait laissé. */}
       {layered && profileStack.map((id, i) => {

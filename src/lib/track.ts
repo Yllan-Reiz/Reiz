@@ -28,6 +28,11 @@ import { APP_VERSION } from '../constants';
 //   friend_answer  { from, accept }    demande reçue acceptée ou refusée (from: feed | friends | profile | contacts)
 //   friend_search  { kind, results }   recherche lancée dans l'onglet Amis (kind: text | sport), sans le texte tapé
 //   contacts_open  { status, contacts, matched }   carnet ouvert : contacts lus et contacts retrouvés sur Reiz
+//
+// La semaine du cercle (03/12/2026), derrière FEATURES.circleWeek :
+//   circle_week_open { validated, total, days_left, from }   le tableau s'ouvre (from: pill = pastille de l'en-tête ; push = notification du bilan)
+//   post_open { from: 'circle_week' }                  bouton « Poster ma séance » du tableau, le dernier jour
+//   circle_week_tab  { tab, by, waiting }              onglet affiché (tab: board | waiting ; by: tap | swipe)
 
 const PLATFORMS = ['ios', 'android', 'web'];
 

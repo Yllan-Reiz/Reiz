@@ -1,7 +1,7 @@
 import { supabase, currentUser } from './supabase';
 import { signAvatars } from './storage';
 import { currentWeekKeys } from '../constants';
-import { quotaFor, mondayOf, weekState, WEEKLY_COLUMNS, type WeeklyGoal } from './weekly';
+import { quotaFor, mondayOf, weekState, validatedAt, WEEKLY_COLUMNS, type WeeklyGoal } from './weekly';
 
 // La régularité de ton cercle : qui s'est entraîné cette semaine, et qui décroche.
 // Calculé sur le téléphone à partir de ce que tu as le droit de voir (les posts de tes amis, hors objectifs privés).
@@ -20,6 +20,8 @@ export type FriendRhythm = {
   quota: number;
   done: number;
   weekDone: boolean;
+  /** L'heure de la séance qui a validé sa semaine (null : pas encore). Ordre d'arrivée de la semaine du cercle. */
+  validatedAt: number | null;
   /** Sa série en semaines, d'après les 30 derniers jours (donc 5 au plus) : au moins 1 = il a la flamme. */
   weeks: number;
   /** Jours depuis le dernier post (0 = aujourd'hui), null = rien depuis 30 jours. */
@@ -115,7 +117,7 @@ async function computeCircleRhythm(force: boolean): Promise<CircleRhythm | null>
     if (last) { const l0 = new Date(last); l0.setHours(0, 0, 0, 0); daysAgo = Math.round((today0.getTime() - l0.getTime()) / DAY); }
     return {
       id: p.id, full_name: p.full_name, avatar_url: p.avatar_url ? signed[p.avatar_url] ?? null : null,
-      posted, scheduled, quota, done, weekDone, weeks: weekState(dates, goalsOf.get(p.id) || []).weeks, daysAgo, behind, activeThisWeek: posted.some(Boolean),
+      posted, scheduled, quota, done, weekDone, validatedAt: validatedAt(dates, quota), weeks: weekState(dates, goalsOf.get(p.id) || []).weeks, daysAgo, behind, activeThisWeek: posted.some(Boolean),
     };
   });
 

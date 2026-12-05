@@ -28,7 +28,7 @@ function FacePhoto({ f, size }: { f: FriendRhythm; size: number }) {
 }
 
 // « Relancer » : une notification « X te relance 💪 » à l'ami (fonction nudge_friend, une fois par jour au plus).
-async function sendNudge(f: FriendRhythm): Promise<boolean> {
+export async function sendNudge(f: Pick<FriendRhythm, 'id' | 'full_name'>): Promise<boolean> {
   const { data, error } = await supabase.rpc('nudge_friend', { p_friend: f.id });
   const first = f.full_name.split(' ')[0];
   if (error) { Alert.alert(t('rhythm.nudge'), t('rhythm.nudgeFailed')); return false; }

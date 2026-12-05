@@ -86,6 +86,9 @@ type Texts = {
   weekRiskTitle: string; weekRiskBodyOne: string; weekRiskBody: string; weekCardTitleOne: string; weekCardTitle: string; weekCardSubtitle: string; dayCardTitle: string;
   momentSessionTitle: string; momentRecoveryTitle: string; momentSession: string[]; momentRecovery: string[];
   momentFriendsOne: string; momentFriends: string;
+  // Bilan du cercle, le dimanche à 18 h (notify-week-bilan, 04/12/2026)
+  weekBilanTitle: string; weekBilanCountOne: string; weekBilanCount: string; weekBilanNone: string; weekBilanAll: string;
+  weekBilanFirst: string; weekBilanFirstYou: string; weekBilanYouDone: string; weekBilanOneLeft: string; weekBilanReset: string;
 };
 
 export const T: Record<Lang, Texts> = {
@@ -166,6 +169,10 @@ export const T: Record<Lang, Texts> = {
       "Récupérer, c'est s'entraîner. Montre ta récup du jour.",
     ],
     momentFriendsOne: "{names} a déjà posté.", momentFriends: "{names} ont déjà posté.",
+    weekBilanTitle: "Bilan du cercle", weekBilanCountOne: "{n} sur {total} a validé sa semaine.", weekBilanCount: "{n} sur {total} ont validé leur semaine.",
+    weekBilanNone: "Personne n'a encore validé sa semaine.", weekBilanAll: "Tout ton cercle a validé sa semaine : {n} sur {n}.",
+    weekBilanFirst: "{name} a validé en premier.", weekBilanFirstYou: "Tu as validé en premier.", weekBilanYouDone: "Ta semaine est validée.",
+    weekBilanOneLeft: "Il te manque 1 séance, tu as jusqu'à minuit.", weekBilanReset: "Lundi, tout repart à zéro.",
   },
   en: {
     someone: 'Someone', yourFriend: 'Your friend', gif: 'GIF', quote: '"{text}"',
@@ -244,6 +251,10 @@ export const T: Record<Lang, Texts> = {
       "Recovery is training too. Show us your recovery of the day.",
     ],
     momentFriendsOne: "{names} already posted.", momentFriends: "{names} already posted.",
+    weekBilanTitle: "Circle recap", weekBilanCountOne: "{n} of {total} has completed their week.", weekBilanCount: "{n} of {total} have completed their week.",
+    weekBilanNone: "No one has completed their week yet.", weekBilanAll: "Your whole circle completed its week: {n} of {n}.",
+    weekBilanFirst: "{name} got there first.", weekBilanFirstYou: "You got there first.", weekBilanYouDone: "Your week is complete.",
+    weekBilanOneLeft: "You are 1 session short, you have until midnight.", weekBilanReset: "On Monday, it all starts over.",
   },
   es: {
     someone: 'Alguien', yourFriend: 'Tu amigo', gif: 'GIF', quote: '«{text}»',
@@ -322,6 +333,10 @@ export const T: Record<Lang, Texts> = {
       "Recuperar también es entrenar. Enseña tu recuperación del día.",
     ],
     momentFriendsOne: "{names} ya ha publicado.", momentFriends: "{names} ya han publicado.",
+    weekBilanTitle: "Balance del círculo", weekBilanCountOne: "{n} de {total} ha completado su semana.", weekBilanCount: "{n} de {total} han completado su semana.",
+    weekBilanNone: "Nadie ha completado su semana todavía.", weekBilanAll: "Todo tu círculo ha completado su semana: {n} de {n}.",
+    weekBilanFirst: "{name} lo logró antes que nadie.", weekBilanFirstYou: "Lo lograste antes que nadie.", weekBilanYouDone: "Tu semana está completada.",
+    weekBilanOneLeft: "Te falta 1 sesión, tienes hasta medianoche.", weekBilanReset: "El lunes, todo vuelve a empezar.",
   },
   he: {
     someone: 'מישהו', yourFriend: 'החבר/ה שלך', gif: 'GIF', quote: '"{text}"',
@@ -400,6 +415,10 @@ export const T: Record<Lang, Texts> = {
       "התאוששות היא גם אימון. הראו את ההתאוששות של היום.",
     ],
     momentFriendsOne: "{names} כבר פרסם/ה.", momentFriends: "{names} כבר פרסמו.",
+    weekBilanTitle: "סיכום המעגל", weekBilanCountOne: "{n} מתוך {total} עמד/ה בשבוע.", weekBilanCount: "{n} מתוך {total} עמדו בשבוע.",
+    weekBilanNone: "אף אחד עוד לא עמד בשבוע.", weekBilanAll: "כל המעגל שלכם עמד בשבוע: {n} מתוך {n}.",
+    weekBilanFirst: "{name} הגיע/ה ראשון/ה.", weekBilanFirstYou: "הגעתם ראשונים.", weekBilanYouDone: "השבוע שלכם הושלם.",
+    weekBilanOneLeft: "חסר לכם אימון אחד, יש לכם עד חצות.", weekBilanReset: "ביום שני הכול מתחיל מחדש.",
   },
 };
 

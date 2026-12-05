@@ -1,0 +1,355 @@
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, Animated, Easing, ScrollView, StyleSheet, BackHandler, useWindowDimensions } from 'react-native';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassCard, ANDROID_BLUR_METHOD } from './GlassSurface';
+import { GlassIconButton } from './ProfileSections';
+import { CachedImage } from './CachedImage';
+import { sendNudge } from './CircleRhythmCard';
+import type { CircleWeek, WeekRow } from '../lib/circleWeek';
+import { DAY_LETTERS, DAY_LONG, GUTTER } from '../constants';
+import { F, s } from '../styles';
+import { t, tp, formatDate } from '../i18n';
+import { track } from '../lib/track';
+
+// La semaine du cercle (03/12/2026) : la pastille de l'en-tête du fil et le tableau qu'elle ouvre.
+// Les règles sont dans lib/circleWeek.ts, la maquette dans design/semaine-du-cercle. Tout vient de la charte :
+// libellés de « Ton cercle cette semaine » (CircleRhythmCard), pastilles L M M J V S D, verre sur le fil flouté
+// comme l'Activité, blanc pour seul accent. Interrupteur : FEATURES.circleWeek (voir `circleWeekOn`).
+
+type Me = { name: string | null; avatar: string | null };
+
+/** Hauteur du fondu sous le titre du tableau : les lignes qui défilent s'y éteignent au lieu d'être coupées net. */
+const FADE = 34;
+
+const label = { color: 'rgba(255,255,255,0.55)', fontSize: 10, fontFamily: F.bold, letterSpacing: 1.5 } as const;
+const firstName = (r: WeekRow) => (r.me ? t('common.you') : r.full_name.split(' ')[0]);
+
+function Face({ r, me, size }: { r: WeekRow; me: Me; size: number }) {
+  const uri = r.me ? me.avatar : r.avatar_url;
+  const name = r.me ? me.name || '' : r.full_name;
+  return uri
+    ? <CachedImage uri={uri} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#222' }} />
+    : (
+      <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#fff', fontSize: size * 0.4, fontFamily: F.bold }}>{name.charAt(0).toUpperCase()}</Text>
+      </View>
+    );
+}
+
+/** La pastille de l'en-tête : les deux premiers arrivés, puis « 2 / 5 ». Même gabarit que l'ancienne pastille de série. */
+export function CircleWeekPill({ data, me, onPress }: { data: CircleWeek; me: Me; onPress: () => void }) {
+  const firsts = data.rows.filter(r => r.rank !== null).slice(0, 2);
+  return (
+    <TouchableOpacity
+      onPress={() => { Haptics.selectionAsync().catch(() => {}); onPress(); }}
+      activeOpacity={0.8}
+      hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+      accessibilityRole="button"
+      accessibilityLabel={t('circleWeek.pillA11y', { done: data.validated, total: data.total })}
+      style={[st.pill, firsts.length === 0 && { paddingLeft: 11 }]}
+    >
+      {firsts.length > 0 ? (
+        <View style={{ flexDirection: 'row' }}>
+          {firsts.map((r, i) => (
+            <View key={r.id} style={[st.pillFace, i > 0 && { marginLeft: -7 }]}><Face r={r} me={me} size={24} /></View>
+          ))}
+        </View>
+      ) : <Ionicons name="pulse" size={15} color="rgba(255,255,255,0.55)" />}
+      <Text style={{ color: '#fff', fontSize: 13, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.15}>
+        {data.validated}<Text style={{ color: 'rgba(255,255,255,0.55)', fontFamily: F.semibold }}>{` / ${data.total}`}</Text>
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function Week({ r, todayIdx, small }: { r: WeekRow; todayIdx: number; small: boolean }) {
+  const size = small ? 18 : 20;
+  return (
+    <View style={{ flexDirection: 'row', gap: small ? 3 : 5 }}>
+      {DAY_LETTERS.map((l, i) => {
+        const hit = r.posted[i];
+        // Semaine validée : plus rien n'est attendu, ni aujourd'hui ni les jours qui restent.
+        const today = i === todayIdx && !hit && !r.weekDone;
+        return (
+          <View key={i} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: hit ? '#fff' : 'transparent', borderWidth: today ? 1.5 : 0, borderColor: '#fff' }}>
+            <Text style={{ color: hit ? '#000' : i < todayIdx || r.weekDone ? 'rgba(255,255,255,0.3)' : '#fff', fontSize: 9, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.1}>{l}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function Row({ r, me, todayIdx, small, nudged, onNudge, onOpenProfile }: {
+  r: WeekRow; me: Me; todayIdx: number; small: boolean; nudged: boolean; onNudge: () => void; onOpenProfile: (id: string) => void;
+}) {
+  const sub = r.weekDone
+    ? (r.validatedDay === null || r.validatedDay === todayIdx ? t('circleWeek.doneToday') : t('circleWeek.doneOn', { day: DAY_LONG[r.validatedDay] }))
+    : r.canNudge && r.daysAgo !== null && r.daysAgo >= 2 ? t('rhythm.daysWithout', { n: r.daysAgo })
+      : tp('circleWeek.left', r.left);
+  return (
+    <TouchableOpacity
+      onPress={() => onOpenProfile(r.id)}
+      disabled={r.me}
+      activeOpacity={0.8}
+      accessibilityLabel={`${firstName(r)}, ${r.done} / ${r.quota}, ${sub}`}
+      // Ma ligne : une bande claire sur toute la largeur de la carte (pas une carte dans la carte).
+      style={[{ flexDirection: 'row', alignItems: 'center', gap: small ? 10 : 12 }, r.me && st.mine]}
+    >
+      <View>
+        <Face r={r} me={me} size={42} />
+        {r.rank !== null && <View style={st.rank}><Text style={st.rankText} maxFontSizeMultiplier={1.1}>{r.rank}</Text></View>}
+      </View>
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 20 }}>
+          <Text style={{ color: '#fff', fontSize: 15, fontFamily: F.bold, flexShrink: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{firstName(r)}</Text>
+          {/* Petit écran : le texte laisse la place au bouton « Relancer ». */}
+          {!(small && r.canNudge) && (
+            <Text style={{ flex: 1, color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{sub}</Text>
+          )}
+          {r.canNudge && (
+            <TouchableOpacity
+              onPress={onNudge}
+              disabled={nudged}
+              activeOpacity={0.85}
+              hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+              accessibilityLabel={nudged ? t('rhythm.nudgedName', { name: r.full_name }) : t('rhythm.nudgeName', { name: r.full_name })}
+              style={[st.nudge, nudged && st.nudgeDone]}
+            >
+              <Text style={{ color: nudged ? 'rgba(255,255,255,0.6)' : '#000', fontSize: 12.5, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.15}>{nudged ? t('rhythm.nudged') : t('rhythm.nudgeBtn')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7 }}>
+          <Week r={r} todayIdx={todayIdx} small={small} />
+          <View style={{ height: 22, minWidth: 40, alignItems: 'flex-end', justifyContent: 'center' }}>
+            {r.weekDone ? (
+              <View style={st.valid}><Ionicons name="checkmark" size={13} color="#000" /></View>
+            ) : (
+              <Text style={{ color: '#fff', fontSize: 14, lineHeight: 18, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.2}>
+                {r.done}<Text style={{ color: 'rgba(255,255,255,0.5)', fontFamily: F.semibold }}>{` / ${r.quota}`}</Text>
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+/** Le tableau de la semaine, par-dessus le fil flouté (comme l'Activité). */
+export function CircleWeekBoard({ data, me, onClose, onOpenProfile, onPost }: { data: CircleWeek; me: Me; onClose: () => void; onOpenProfile: (id: string) => void; onPost?: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const small = width < 350;
+  const todayIdx = 7 - data.daysLeft;
+  const [nudged, setNudged] = useState<Set<string>>(new Set());
+  const doNudge = async (r: WeekRow) => { if (await sendNudge(r)) setNudged(prev => new Set(prev).add(r.id)); };
+
+  const appear = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(appear, { toValue: 1, duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }).start();
+  }, [appear]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [onClose]);
+
+  const arrived = data.rows.filter(r => r.rank !== null);
+  const running = data.rows.filter(r => r.rank === null);
+  const started = running.filter(r => r.me || r.done > 0);
+  const waiting = running.filter(r => !r.me && r.done === 0);
+  // Deux écrans côte à côte (demande de Yllan, 03/12/2026) : le classement à gauche, ceux qui n'ont pas encore posté
+  // à droite, avec leur bouton « Relancer ». Sur son cercle, neuf amis à zéro alignaient neuf boutons sous le
+  // classement. Jusqu'à deux amis à zéro, pas d'onglets : ils restent dans « Encore en course », sur un seul écran.
+  const tabs = waiting.length > 2;
+  const [page, setPage] = useState(0);
+  const pager = useRef<ScrollView>(null);
+  const shown = useRef(0);
+  const show = (i: number, by: 'tap' | 'swipe') => {
+    if (shown.current === i) return;
+    shown.current = i;
+    setPage(i);
+    track('circle_week_tab', { tab: i === 1 ? 'waiting' : 'board', by, waiting: waiting.length }, 'feed');
+  };
+  const go = (i: number) => {
+    Haptics.selectionAsync().catch(() => {});
+    show(i, 'tap');
+    pager.current?.scrollTo({ x: i * width, animated: true });
+  };
+
+  // Le titre, la croix et les onglets restent en place. Les lignes passent dessous et s'y fondent (même fondu noir
+  // que l'en-tête du profil, dans Main) au lieu d'être coupées net.
+  const [headH, setHeadH] = useState(insets.top + (tabs ? 164 : 112) + FADE);
+  // Dernier jour, et ma semaine tient encore à une séance que je n'ai pas postée aujourd'hui : le bouton du bilan
+  // (maquette « Bilan de la semaine »). C'est le cas où la notification du dimanche 18 h dit « tu as jusqu'à minuit ».
+  // Les autres jours, et dès que ce n'est plus jouable (un jour ne compte qu'une fois), le tableau reste sans bouton.
+  const mine = data.rows.find(r => r.me);
+  const canFinish = !!onPost && data.daysLeft === 1 && !!mine && mine.left === 1 && !mine.posted[todayIdx];
+  const footH = canFinish ? 50 + 12 + Math.max(insets.bottom, 16) : 0;
+  const pageStyle = { paddingTop: headH - FADE + 12, paddingBottom: canFinish ? footH + FADE + 8 : insets.bottom + 40, paddingHorizontal: GUTTER };
+  const row = (r: WeekRow) => (
+    <Row key={r.id} r={r} me={me} todayIdx={todayIdx} small={small} nudged={nudged.has(r.id)} onNudge={() => doNudge(r)} onOpenProfile={onOpenProfile} />
+  );
+  const validatedText = data.validated === 0 ? t('circleWeek.noneYet') : tp('circleWeek.validated', data.validated);
+  const daysLeft = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <Ionicons name="time-outline" size={15} color="rgba(255,255,255,0.6)" />
+      <Text style={{ color: '#fff', fontSize: 13, lineHeight: 18, fontFamily: F.bold }} maxFontSizeMultiplier={1.2}>{tp('circleWeek.daysLeft', data.daysLeft)}</Text>
+    </View>
+  );
+
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, { opacity: appear, zIndex: 20 }]}>
+      <BlurView intensity={70} tint="dark" experimentalBlurMethod={ANDROID_BLUR_METHOD} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,10,0.52)' }]} />
+
+      <ScrollView
+        ref={pager}
+        horizontal
+        pagingEnabled
+        scrollEnabled={tabs}
+        bounces={false}
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={e => show(Math.round(e.nativeEvent.contentOffset.x / width), 'swipe')}
+        style={StyleSheet.absoluteFill}
+      >
+        <ScrollView style={{ width }} contentContainerStyle={pageStyle} showsVerticalScrollIndicator={false}>
+          <GlassCard radius={28}>
+            <View style={{ padding: 16, gap: 14 }}>
+              {/* Petit écran : « Encore 4 jours » monte à côté du chiffre, la phrase garde toute la largeur. */}
+              <View>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={st.big} maxFontSizeMultiplier={1.15}>
+                      {data.validated}<Text style={{ color: 'rgba(255,255,255,0.45)' }}>{` / ${data.total}`}</Text>
+                    </Text>
+                    {!small && <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{validatedText}</Text>}
+                  </View>
+                  {daysLeft}
+                </View>
+                {small && <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{validatedText}</Text>}
+              </View>
+              <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+                <View style={{ width: `${Math.round((data.validated / data.total) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />
+              </View>
+
+              {arrived.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secDone')}</Text>}
+              {arrived.map(row)}
+              {arrived.length > 0 && running.length > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />}
+              {running.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secRunning')}</Text>}
+              {started.map(row)}
+              {!tabs && waiting.map(row)}
+              {/* Les autres : une ligne qui mène au deuxième écran, pour que « 6 / 20 » ne laisse personne introuvable. */}
+              {tabs && (
+                <TouchableOpacity onPress={() => go(1)} activeOpacity={0.8} accessibilityRole="button" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42 }}>
+                  <View style={{ flexDirection: 'row' }}>
+                    {waiting.slice(0, 3).map((r, i) => (
+                      <View key={r.id} style={[st.waitFace, i > 0 && { marginLeft: -12 }]}><Face r={r} me={me} size={30} /></View>
+                    ))}
+                  </View>
+                  <Text style={{ flex: 1, color: 'rgba(255,255,255,0.7)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tp('circleWeek.notStarted', waiting.length)}</Text>
+                  <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.5)" />
+                </TouchableOpacity>
+              )}
+            </View>
+          </GlassCard>
+          <Text style={st.note} maxFontSizeMultiplier={1.2}>{t('circleWeek.rule')}</Text>
+        </ScrollView>
+
+        {tabs && (
+          <ScrollView style={{ width }} contentContainerStyle={pageStyle} showsVerticalScrollIndicator={false}>
+            <GlassCard radius={28}>
+              <View style={{ padding: 16, gap: 14 }}>
+                {/* Un seul message ici : combien, et rien d'autre (le délai est dit sur le classement). */}
+                <View>
+                  <Text style={st.big} maxFontSizeMultiplier={1.15}>{waiting.length}</Text>
+                  <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{tp('circleWeek.waitingSub', waiting.length)}</Text>
+                </View>
+                <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+                {waiting.map(row)}
+              </View>
+            </GlassCard>
+            {waiting.some(r => r.canNudge) && <Text style={st.note} maxFontSizeMultiplier={1.2}>{t('circleWeek.nudgeRule')}</Text>}
+          </ScrollView>
+        )}
+      </ScrollView>
+
+      <View
+        pointerEvents="box-none"
+        onLayout={e => setHeadH(Math.round(e.nativeEvent.layout.height))}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: GUTTER + 8, paddingBottom: 4 + FADE }}
+      >
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { bottom: FADE, backgroundColor: '#0a0a0a' }]} />
+        <LinearGradient pointerEvents="none" colors={['#0a0a0a', 'rgba(10,10,10,0.62)', 'rgba(10,10,10,0)']} locations={[0, 0.42, 1]} style={st.fade} />
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.weekOf', { date: formatDate(data.monday, { day: 'numeric', month: 'long' }).toUpperCase() })}</Text>
+            <Text style={small ? [st.title, st.titleSmall] : st.title} maxFontSizeMultiplier={1.15}>{t('circleWeek.title')}</Text>
+          </View>
+          <GlassIconButton icon="close" label={t('common.close')} onPress={onClose} />
+        </View>
+        {tabs && (
+          // Deux mots, sans bulle, centrés (demande de Yllan, 03/12/2026) : l'onglet affiché est blanc, l'autre gris.
+          <View pointerEvents="box-none" accessibilityRole="tablist" style={{ flexDirection: 'row', justifyContent: 'center', gap: small ? 22 : 30, marginTop: 8 }}>
+            {[t('circleWeek.tabBoard'), t('circleWeek.tabWaiting')].map((name, i) => (
+              <TouchableOpacity
+                key={i}
+                onPress={() => go(i)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: page === i }}
+                accessibilityLabel={i === 1 ? `${name}, ${waiting.length}` : name}
+                style={st.tab}
+              >
+                <Text style={[st.tabText, page === i && st.tabTextOn]} maxFontSizeMultiplier={1.15}>{name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+      </View>
+
+      {canFinish && (
+        // Le bouton reste en bas ; les lignes passent dessous et s'y fondent, comme sous le titre (jamais de coupure nette).
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: FADE + 12, paddingHorizontal: GUTTER, paddingBottom: Math.max(insets.bottom, 16) }}>
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: FADE, backgroundColor: '#0a0a0a' }]} />
+          <LinearGradient pointerEvents="none" colors={['rgba(10,10,10,0)', 'rgba(10,10,10,0.62)', '#0a0a0a']} locations={[0, 0.58, 1]} style={st.fadeFoot} />
+          <TouchableOpacity style={s.btn} onPress={onPost} activeOpacity={0.85} accessibilityRole="button">
+            <Text style={s.btnText} maxFontSizeMultiplier={1.2}>{t('circleWeek.postCta')}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </Animated.View>
+  );
+}
+
+const st = StyleSheet.create({
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, minHeight: 36, borderRadius: 18, backgroundColor: '#1e1e1e', borderWidth: 1, borderColor: '#2a2a2a' },
+  pillFace: { borderRadius: 14, borderWidth: 1.5, borderColor: '#fff' },
+  title: { color: '#fff', fontSize: 30, lineHeight: 33, fontFamily: F.black, letterSpacing: -1.1, marginTop: 6 },
+  titleSmall: { fontSize: 25, lineHeight: 28, letterSpacing: -0.9 },
+  mine: { marginHorizontal: -16, marginVertical: -9, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: 'rgba(255,255,255,0.09)' },
+  rank: { position: 'absolute', right: -5, bottom: -4, minWidth: 19, height: 19, paddingHorizontal: 3, borderRadius: 10, backgroundColor: '#fff', borderWidth: 2, borderColor: '#1d1d1f', alignItems: 'center', justifyContent: 'center' },
+  rankText: { color: '#000', fontSize: 10.5, lineHeight: 13, fontFamily: F.black },
+  waitFace: { borderRadius: 17, borderWidth: 2, borderColor: '#1d1d1f' },
+  big: { color: '#fff', fontSize: 28, lineHeight: 30, fontFamily: F.black, letterSpacing: -0.8 },
+  bigSub: { color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 18, fontFamily: F.regular, marginTop: 2 },
+  note: { color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 19, fontFamily: F.regular, textAlign: 'center', marginTop: 16, marginHorizontal: 14 },
+  // Le fondu du bas de l'en-tête : son noir s'éteint sur les derniers points.
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: FADE },
+  // Le même fondu, retourné, au-dessus du bouton du dernier jour.
+  fadeFoot: { position: 'absolute', left: 0, right: 0, top: 0, height: FADE },
+  // Les deux onglets : du texte seul, même graisse pour les deux (rien ne bouge quand on change), seul le blanc change.
+  tab: { height: 36, alignItems: 'center', justifyContent: 'center' },
+  tabText: { color: 'rgba(255,255,255,0.5)', fontSize: 16, lineHeight: 20, fontFamily: F.bold, letterSpacing: -0.2 },
+  tabTextOn: { color: '#fff' },
+  valid: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  // marginLeft auto : le bouton reste calé à droite même quand le texte gris est masqué (écran de 320 de large).
+  nudge: { height: 30, marginLeft: 'auto', paddingHorizontal: 13, borderRadius: 15, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  nudgeDone: { backgroundColor: 'transparent', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
+});

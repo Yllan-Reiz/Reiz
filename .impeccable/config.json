@@ -56,6 +56,232 @@
         "value": "rgba(0,0,0,0.55)",
         "createdAt": "2026-11-30T16:38:51.966Z",
         "reason": "Claude (audit 30/11/2026) : voile noir deja utilise 5 fois dans l'app sur les medias (pastille du son de FeedVideo, avant ce changement) ; repris tel quel pour la pastille de lecture, pas une nouvelle couleur"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.678Z"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.715Z"
+      },
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.751Z"
+      },
+      {
+        "rule": "undersized-ui-text",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.786Z"
+      },
+      {
+        "rule": "tiny-text",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.821Z"
+      },
+      {
+        "rule": "wide-tracking",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.859Z"
+      },
+      {
+        "rule": "kicker-above-heading",
+        "value": "*",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.895Z"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "ion",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T17:28:21.930Z"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "46px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.070Z",
+        "reason": "Claude (03/12/2026) : cadre du téléphone autour des écrans de la maquette, décor d'iPhone et non interface Reiz"
+      },
+      {
+        "rule": "design-system-radius",
+        "value": "9px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.109Z",
+        "reason": "Claude (03/12/2026) : icône d'app dans une notification de l'écran verrouillé iOS, décor d'iPhone"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "18px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.146Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "19px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.180Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "21px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.218Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "22px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.253Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "23px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.294Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "24px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.332Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "26px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.368Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "32px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.405Z",
+        "reason": "Claude (03/12/2026) : taille d'une icône Ionicons (police d'icônes), pas du texte ; la rampe typographique de DESIGN.md ne s'applique pas"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "80px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.443Z",
+        "reason": "Claude (03/12/2026) : heure de l'écran verrouillé iOS en petit écran, décor d'iPhone"
+      },
+      {
+        "rule": "design-system-font-size",
+        "value": "25px",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.479Z",
+        "reason": "Claude (03/12/2026) : titre en petit écran, même taille que le composant de l'app (CircleWeek.tsx titleSmall 25/28) ; DESIGN.md ne décrit que la rampe du site"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,.45)",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.516Z",
+        "reason": "Claude (03/12/2026) : fond des boutons ronds sur la photo, repris de l'app (styles.ts brReactBtn)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "#999",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.552Z",
+        "reason": "Claude (03/12/2026) : texte secondaire de l'accueil, repris de l'app (styles.ts subtext 14/22 #999)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(235,235,245,.62)",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.588Z",
+        "reason": "Claude (03/12/2026) : libellé d'onglet inactif de la barre native iOS, reproduite dans la maquette"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,.16)",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.624Z",
+        "reason": "Claude (03/12/2026) : dégradé et ombre qui imitent en CSS le verre natif de l'app (GlassCard, barre d'onglets)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,.4)",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.658Z",
+        "reason": "Claude (03/12/2026) : dégradé et ombre qui imitent en CSS le verre natif de l'app (GlassCard, barre d'onglets)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(0,0,0,.14)",
+        "files": [
+          "design/semaine-du-cercle/maquette.html"
+        ],
+        "createdAt": "2026-12-03T18:20:30.693Z",
+        "reason": "Claude (03/12/2026) : dégradé et ombre qui imitent en CSS le verre natif de l'app (GlassCard, barre d'onglets)"
       }
     ]
   }

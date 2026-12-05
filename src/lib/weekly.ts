@@ -91,5 +91,21 @@ export function weekState(posts: (Date | string)[], goals: WeeklyGoal[], now: Da
   return { weeks, done, quota, weekDone, left: Math.max(0, quota - done), daysLeft: 7 - todayIdx };
 }
 
+/** Le moment où la semaine en cours a été validée : l'heure de la séance qui a fait atteindre le quota (un jour ne
+ *  compte qu'une fois, comme dans `weekState`). null tant que le quota n'est pas atteint.
+ *  Sert à l'ordre d'arrivée de « la semaine du cercle » (lib/circleWeek.ts). */
+export function validatedAt(posts: (Date | string)[], quota: number, now: Date = new Date()): number | null {
+  const monday = mondayOf(now);
+  const start = monday.getTime();
+  const end = addDays(monday, 7).getTime();
+  const times = posts.map(p => new Date(p).getTime()).filter(x => x >= start && x < end).sort((a, b) => a - b);
+  const days = new Set<string>();
+  for (const x of times) {
+    days.add(new Date(x).toDateString());
+    if (days.size >= quota) return x;
+  }
+  return null;
+}
+
 /** Colonnes d'un objectif dont la règle a besoin. */
 export const WEEKLY_COLUMNS = 'per_week, starts_at, deadline, is_completed, completed_at';
