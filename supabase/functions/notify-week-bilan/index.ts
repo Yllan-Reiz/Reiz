@@ -32,6 +32,15 @@ import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
 // Essai sans rien envoyer ni écrire : ?dry=1. Il montre ce que chacun recevrait si c'était son dimanche 18 h
 // maintenant, y compris ceux qui ne recevraient rien et pourquoi. ?only=pseudo pour une seule personne.
 // ?at=2026-12-06T17:05:00Z (avec dry seulement) pour se placer à une autre heure.
+// « Il ne manque que toi » (07/12/2026, ?mode=last, tâche reiz-dernier-du-cercle toutes les 10 minutes, tous les jours) :
+// quand tous les amis de ta semaine l'ont validée sauf toi, une notification « Il ne manque que toi. Tes 4 amis ont
+// validé leur semaine. Une séance et ton cercle est au complet. » Le même calcul que le bilan, vu par toi. Conditions :
+//   au moins 2 amis dans ta semaine, tous validés ; toi pas encore, et tu peux encore y arriver (un jour ne compte
+//   qu'une fois) ; entre 9 h et 22 h à ton heure ; une seule fois par semaine (encouragement_log, kind last_one,
+//   ref last:<lundi>), et pas après le bilan du dimanche (il le dit déjà).
+// Ouvert à tous (pas d'interrupteur testeurs) : la toucher ouvre l'écran de publication (data.type = moment), pas le
+// tableau de la semaine. L'option Réglages des encouragements est respectée. ?mode=last&dry=1 pour l'essai à blanc.
+//
 // Essai réel sur un seul téléphone, n'importe quel jour : ?only=pseudo&force=1. Le bilan part pour ce compte seul
 // (s'il a le droit de le recevoir), sans attendre dimanche et sans être noté : celui de dimanche partira quand même.
 
@@ -47,6 +56,10 @@ const SEND_FROM = 18 * 60;
 /** Fenêtre d'envoi en minutes : quatre passages de la tâche, donc trois nouvelles chances après un échec. */
 const SEND_FOR = 40;
 const KIND = 'week_bilan';
+const LAST_KIND = 'last_one';
+/** « Il ne manque que toi » : entre 9 h et 22 h à l'heure du membre. */
+const LAST_FROM = 9 * 60;
+const LAST_TO = 22 * 60;
 
 const first = (name?: string | null) => (name || '').trim().split(' ')[0] || '';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -134,6 +147,7 @@ Deno.serve(async (req) => {
   const dry = url.searchParams.get('dry') === '1';
   const only = url.searchParams.get('only');
   const at = dry ? url.searchParams.get('at') : null;
+  const last = url.searchParams.get('mode') === 'last';
   // Jamais sans `only` : forcer l'envoi à tout le monde un mardi serait une erreur.
   const force = !dry && !!only && url.searchParams.get('force') === '1';
   const now = at ? new Date(at) : new Date();
@@ -151,8 +165,11 @@ Deno.serve(async (req) => {
   const allowed = (u: { username?: string | null }) => OPEN_TO_ALL || TESTERS.includes(String(u.username || '').toLowerCase());
   const isDue = (u: { timezone?: string | null }) => { const L = local(u.timezone, now); return L.dow === 7 && L.minutes >= SEND_FROM && L.minutes < SEND_FROM + SEND_FOR; };
   const wanted = users.filter(u => (!only || u.username === only));
-  const due = wanted.filter(u => !!u.push_token && u.notif_encouragement !== false && allowed(u) && (force || isDue(u)));
-  if (!dry && due.length === 0) return new Response('Bilan : personne à cette heure');
+  const lastHours = (u: { timezone?: string | null }) => { const L = local(u.timezone, now); return L.minutes >= LAST_FROM && L.minutes < LAST_TO; };
+  const due = last
+    ? wanted.filter(u => !!u.push_token && u.notif_encouragement !== false && (force || lastHours(u)))
+    : wanted.filter(u => !!u.push_token && u.notif_encouragement !== false && allowed(u) && (force || isDue(u)));
+  if (!dry && due.length === 0) return new Response(last ? 'Il ne manque que toi : personne à cette heure' : 'Bilan : personne à cette heure');
 
   const since30 = now.getTime() - 30 * DAY;
   // deno-lint-ignore no-explicit-any
@@ -165,7 +182,7 @@ Deno.serve(async (req) => {
       fetchAll('updates', (a, b) => supabase.from('updates').select('user_id, objective_id, created_at', { count: 'exact' }).gte('created_at', new Date(now.getTime() - 31 * DAY).toISOString()).order('created_at').order('id').range(a, b)),
       fetchAll('close_friends', (a, b) => supabase.from('close_friends').select('owner_id, friend_id', { count: 'exact' }).order('owner_id').order('friend_id').range(a, b)),
       fetchAll('blocks', (a, b) => supabase.from('blocks').select('blocker_id, blocked_id', { count: 'exact' }).order('blocker_id').order('blocked_id').range(a, b)),
-      fetchAll('encouragement_log', (a, b) => supabase.from('encouragement_log').select('user_id, ref', { count: 'exact' }).eq('kind', KIND).gte('sent_at', new Date(now.getTime() - 8 * DAY).toISOString()).order('id').range(a, b)),
+      fetchAll('encouragement_log', (a, b) => supabase.from('encouragement_log').select('user_id, ref', { count: 'exact' }).in('kind', [KIND, LAST_KIND]).gte('sent_at', new Date(now.getTime() - 8 * DAY).toISOString()).order('id').range(a, b)),
     ]);
   } catch (e) {
     console.error('lecture impossible', e);
@@ -197,7 +214,7 @@ Deno.serve(async (req) => {
 
   /** Le bilan du cercle de `u`, vu par lui. null : aucun ami dans la semaine. */
   // deno-lint-ignore no-explicit-any
-  const bilanOf = (u: any): { bilan: Bilan; monday: string } | null => {
+  const bilanOf = (u: any): { bilan: Bilan; monday: string; daysLeft: number } | null => {
     const L = local(u.timezone, now);
     const monday = addDay(L.day, 1 - L.dow);
     const sunday = addDay(monday, 6);
@@ -238,8 +255,54 @@ Deno.serve(async (req) => {
         first: top ? { me: top.mine, name: first(nameOf.get(top.id)) } : null,
         me: { done: me.done, quota: me.quota, weekDone: me.weekDone, left: Math.max(0, me.quota - me.done), postedToday: me.postedToday },
       },
+      // Jours qui peuvent encore compter cette semaine (aujourd'hui compris s'il n'a pas encore posté).
+      daysLeft: (8 - L.dow) - (me.postedToday ? 1 : 0),
     };
   };
+
+  /** « Il ne manque que toi », ou null : tous ses amis de la semaine (2 au moins) ont validé, lui non, et il le peut encore. */
+  // deno-lint-ignore no-explicit-any
+  const lastOneOf = (u: any, r: { bilan: Bilan; daysLeft: number }): { title: string; body: string } | null => {
+    const b = r.bilan;
+    const friends = b.total - 1;
+    if (friends < 2 || b.me.weekDone || b.validated !== friends) return null;
+    if (b.me.left <= 0 || b.me.left > r.daysLeft) return null;
+    const t = T[asLang(u.language)];
+    return { title: t.lastOneTitle, body: fill(b.me.left === 1 ? t.lastOneBodyOne : t.lastOneBody, { n: friends, left: b.me.left }) };
+  };
+
+  if (last) {
+    if (dry) {
+      const out = wanted.map(u => {
+        const r = bilanOf(u);
+        const msg = r ? lastOneOf(u, r) : null;
+        const why = !r ? 'aucun ami dans la semaine' : !msg ? 'pas le dernier du cercle' : !u.push_token ? 'pas de notifications sur son téléphone'
+          : u.notif_encouragement === false ? 'encouragements coupés' : !lastHours(u) ? 'hors 9 h - 22 h' : null;
+        return { user: first(u.full_name) || u.username, pseudo: u.username, cercle: r ? `${r.bilan.validated} / ${r.bilan.total}` : null,
+          lui: r ? `${r.bilan.me.done} / ${r.bilan.me.quota}` : null, recoit: !why, pourquoi_non: why, title: msg?.title ?? null, body: msg?.body ?? null };
+      }).filter(x => x.cercle);
+      return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json' } });
+    }
+    const out: { userId: string; to: string; ref: string; title: string; body: string }[] = [];
+    for (const u of due) {
+      const r = bilanOf(u);
+      if (!r) continue;
+      const ref = `last:${r.monday}`;
+      if (!force && (sentRefs.has(`${u.id}|${ref}`) || sentRefs.has(`${u.id}|bilan:${r.monday}`))) continue;
+      const msg = lastOneOf(u, r);
+      if (msg) out.push({ userId: u.id, to: u.push_token, ref, ...msg });
+    }
+    if (out.length === 0) return new Response('Il ne manque que toi : rien à envoyer');
+    const unreadLast = await unreadCounts(supabase, out.map(m => m.userId));
+    const res = await sendExpo(out.map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unreadLast.get(m.userId) || 0) + 1, data: { type: 'moment', kind: 'session' } })));
+    const ok = out.filter((_, i) => res[i]?.ok);
+    await forgetDeadTokens(supabase, out.filter((_, i) => res[i]?.dead).map(m => m.to));
+    if (ok.length > 0 && !force) {
+      const { error } = await supabase.from('encouragement_log').insert(ok.map(m => ({ user_id: m.userId, kind: LAST_KIND, ref: m.ref })));
+      if (error) console.error('journal il ne manque que toi', error.message);
+    }
+    return new Response(`Il ne manque que toi : envoyé à ${ok.length}${out.length > ok.length ? `, ${out.length - ok.length} non partis` : ''}`);
+  }
 
   if (dry) {
     // Jamais de jeton dans la réponse : qui recevrait quoi, et pour les autres la raison.
