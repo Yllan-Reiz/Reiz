@@ -51,6 +51,7 @@ type Texts = {
   friendPostTitleObj: string; friendPostTitle: string; friendPostBody: string;
   objectiveDoneTitle: string; objectiveDoneBody: string; objectiveDoneBodyNoObj: string;
   friendPostMoreOne: string; friendPostMore: string;
+  circlePostedOne: string; circlePosted: string; circlePostedBody: string;
   duoTagTitle: string; duoTagBodyObj: string; duoTagBody: string;
   duoDoneTitle: string; duoDoneBody: string;
   atGymTitlePlace: string; atGymTitle: string; atGymBody: string; defaultPlace: string;
@@ -104,6 +105,7 @@ export const T: Record<Lang, Texts> = {
     friendPostTitleObj: '{name} a posté : {obj}', friendPostTitle: '{name} vient de publier', friendPostBody: 'Viens voir sa progression et réagis.',
     objectiveDoneTitle: '🏆 {name} a atteint son objectif', objectiveDoneBody: '« {obj} ». Va lui dire bravo.', objectiveDoneBodyNoObj: 'Va lui dire bravo.',
     friendPostMoreOne: 'Et 1 autre post de ton cercle.', friendPostMore: 'Et {n} autres posts de ton cercle.',
+    circlePostedOne: "{names} a posté aujourd'hui", circlePosted: "{names} ont posté aujourd'hui", circlePostedBody: 'Et toi ? Poste ta séance du jour.',
     duoTagTitle: "{name} t'a identifié dans sa séance 🤝", duoTagBodyObj: "{obj}. Poste la tienne dans l'heure pour valider le duo.", duoTagBody: "Poste la tienne dans l'heure pour valider le duo.",
     duoDoneTitle: "🤝 Duo validé avec {name}", duoDoneBody: "Vous avez posté tous les deux. Bien joué.",
     atGymTitlePlace: '{name} est à {place} 💪', atGymTitle: '{name} est à la salle 💪', atGymBody: "Viens t'entraîner avec {first}.", defaultPlace: 'la salle',
@@ -186,6 +188,7 @@ export const T: Record<Lang, Texts> = {
     friendPostTitleObj: '{name} posted: {obj}', friendPostTitle: '{name} just posted', friendPostBody: 'Come see their progress and react.',
     objectiveDoneTitle: '🏆 {name} reached their goal', objectiveDoneBody: '"{obj}". Go cheer them on.', objectiveDoneBodyNoObj: 'Go cheer them on.',
     friendPostMoreOne: 'Plus 1 more post from your circle.', friendPostMore: 'Plus {n} more posts from your circle.',
+    circlePostedOne: '{names} posted today', circlePosted: '{names} posted today', circlePostedBody: "What about you? Post today's session.",
     duoTagTitle: '{name} tagged you in their session 🤝', duoTagBodyObj: '{obj}. Post yours within the hour to confirm the duo.', duoTagBody: 'Post yours within the hour to confirm the duo.',
     duoDoneTitle: "🤝 Duo confirmed with {name}", duoDoneBody: "You both posted. Nice work.",
     atGymTitlePlace: '{name} is at {place} 💪', atGymTitle: '{name} is at the gym 💪', atGymBody: 'Go train with {first}.', defaultPlace: 'the gym',
@@ -268,6 +271,7 @@ export const T: Record<Lang, Texts> = {
     friendPostTitleObj: '{name} ha publicado: {obj}', friendPostTitle: '{name} acaba de publicar', friendPostBody: 'Ven a ver su progreso y reacciona.',
     objectiveDoneTitle: '🏆 {name} ha alcanzado su objetivo', objectiveDoneBody: '«{obj}». Ve a darle la enhorabuena.', objectiveDoneBodyNoObj: 'Ve a darle la enhorabuena.',
     friendPostMoreOne: 'Y 1 publicación más de tu círculo.', friendPostMore: 'Y {n} publicaciones más de tu círculo.',
+    circlePostedOne: '{names} ha publicado hoy', circlePosted: '{names} han publicado hoy', circlePostedBody: '¿Y tú? Publica tu sesión de hoy.',
     duoTagTitle: '{name} te ha etiquetado en su sesión 🤝', duoTagBodyObj: '{obj}. Publica la tuya antes de una hora para confirmar el dúo.', duoTagBody: 'Publica la tuya antes de una hora para confirmar el dúo.',
     duoDoneTitle: "🤝 Dúo confirmado con {name}", duoDoneBody: "Habéis publicado los dos. Bien hecho.",
     atGymTitlePlace: '{name} está en {place} 💪', atGymTitle: '{name} está en el gimnasio 💪', atGymBody: 'Ve a entrenar con {first}.', defaultPlace: 'el gimnasio',
@@ -350,6 +354,7 @@ export const T: Record<Lang, Texts> = {
     friendPostTitleObj: '{name} פרסם/ה: {obj}', friendPostTitle: '{name} פרסם/ה עכשיו', friendPostBody: 'בואו לראות את ההתקדמות ולהגיב.',
     objectiveDoneTitle: '🏆 {name} השיג/ה את היעד', objectiveDoneBody: '"{obj}". לכו להגיד כל הכבוד.', objectiveDoneBodyNoObj: 'לכו להגיד כל הכבוד.',
     friendPostMoreOne: 'ועוד פוסט אחד מהמעגל שלך.', friendPostMore: 'ועוד {n} פוסטים מהמעגל שלך.',
+    circlePostedOne: '{names} פרסם/ה היום', circlePosted: '{names} פרסמו היום', circlePostedBody: 'ומה איתך? פרסמו את האימון של היום.',
     duoTagTitle: '{name} תייג/ה אותך באימון 🤝', duoTagBodyObj: '{obj}. פרסמו את שלכם תוך שעה כדי לאשר את הזוג.', duoTagBody: 'פרסמו את שלכם תוך שעה כדי לאשר את הזוג.',
     duoDoneTitle: "🤝 הזוג עם {name} אושר", duoDoneBody: "שניכם פרסמתם. כל הכבוד.",
     atGymTitlePlace: '{name} נמצא/ת ב{place} 💪', atGymTitle: '{name} בחדר הכושר 💪', atGymBody: 'בואו להתאמן עם {first}.', defaultPlace: 'חדר הכושר',

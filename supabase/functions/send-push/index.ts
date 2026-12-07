@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { T, asLang, fill, num, unit, locale, isDefaultPlace, duelResult, type Lang } from './texts.ts';
+import { T, asLang, fill, num, unit, locale, isDefaultPlace, duelResult, names as nameList, type Lang } from './texts.ts';
 import { sendExpo, forgetDeadTokens } from './push.ts';
 
 // Point d'envoi unique des notifications push.
@@ -46,10 +46,12 @@ function localClock(tz?: string | null) {
       const local = new Date(now.toLocaleString('en-US', { timeZone: zone }));
       const offset = local.getTime() - now.getTime();
       const midnight = new Date(local); midnight.setHours(0, 0, 0, 0);
-      return { minutes: local.getHours() * 60 + local.getMinutes(), midnightISO: new Date(midnight.getTime() - offset).toISOString() };
+      const pad = (x: number) => String(x).padStart(2, '0');
+      const day = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())}`;
+      return { minutes: local.getHours() * 60 + local.getMinutes(), midnightISO: new Date(midnight.getTime() - offset).toISOString(), day };
     } catch { /* fuseau inconnu : Paris */ }
   }
-  return { minutes: 12 * 60, midnightISO: now.toISOString() };
+  return { minutes: 12 * 60, midnightISO: now.toISOString(), day: now.toISOString().slice(0, 10) };
 }
 
 const clip = (t: string | null | undefined, n = 60) => {
@@ -169,6 +171,31 @@ async function startDuoActivity(lang: Lang, timeZone: string, recipientId: strin
     console.error('live activity', e);
     return false;
   }
+}
+
+/**
+ * Les amis qui ont posté aujourd'hui (celui qui vient de poster en premier), si celui qui reçoit n'a pas encore posté
+ * et que sa séance est attendue aujourd'hui : notify-moment a tiré son rappel du jour (table moments), et sa semaine
+ * n'est pas déjà faite. Sinon null : la notification garde son texte habituel (« Léa a posté : ... »).
+ */
+async function circlePostedToday(recipientId: string, actorId: string | null, actorName: string,
+  clock: { midnightISO: string; day: string }): Promise<string[] | null> {
+  const { data: moment } = await supabase.from('moments').select('skipped')
+    .eq('user_id', recipientId).eq('day', clock.day).limit(1).maybeSingle();
+  if (!moment || (moment as any).skipped === 'week_done') return null;
+  const { count: mine, error } = await supabase.from('updates').select('id', { count: 'exact', head: true })
+    .eq('user_id', recipientId).gte('created_at', clock.midnightISO);
+  if (error || (mine || 0) > 0) return null;
+  const { data: rows } = await supabase.from('notifications').select('actor_id, created_at')
+    .eq('recipient_id', recipientId).eq('type', 'friend_post').gte('created_at', clock.midnightISO)
+    .order('created_at', { ascending: false }).limit(50);
+  const others = [...new Set(((rows || []) as { actor_id: string | null }[]).map(r => r.actor_id).filter(id => id && id !== actorId))] as string[];
+  const { data: people } = others.length
+    ? await supabase.from('users').select('id, full_name').in('id', others)
+    : { data: [] as { id: string; full_name: string }[] };
+  const first = (full?: string | null) => (full || '').trim().split(/\s+/)[0] || '';
+  const list = [first(actorName) || actorName, ...others.map(id => first((people || []).find((p: any) => p.id === id)?.full_name))].filter(Boolean);
+  return list.length ? list : null;
 }
 
 Deno.serve(async (req) => {
@@ -342,6 +369,13 @@ Deno.serve(async (req) => {
       title = objLabel ? fill(t.friendPostTitleObj, { name, obj: objLabel }) : fill(t.friendPostTitle, { name });
       body = [progress, upd?.caption ? fill(t.quote, { text: clip(upd.caption, 60) }) : ''].filter(Boolean).join('  ') || t.friendPostBody;
       if (morePosts > 0) body = `${body} ${morePosts === 1 ? t.friendPostMoreOne : fill(t.friendPostMore, { n: morePosts })}`;
+      // 07/12/2026 (Yllan) : celui qui n'a pas encore posté un jour où sa séance est attendue reçoit, à la place,
+      // « Léa et Tom ont posté aujourd'hui. Et toi ? ». Pas de notification en plus : c'est la même, mieux tournée.
+      const posted = await circlePostedToday(n.recipient_id, n.actor_id, name, clock);
+      if (posted) {
+        title = fill(posted.length > 1 ? t.circlePosted : t.circlePostedOne, { names: nameList(lang, posted) });
+        body = t.circlePostedBody;
+      }
       break;
     }
     case 'duo_tag':
