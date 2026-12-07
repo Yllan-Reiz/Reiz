@@ -198,6 +198,75 @@ async function circlePostedToday(recipientId: string, actorId: string | null, ac
   return list.length ? list : null;
 }
 
+/** Marque d'une carte « semaine » dans live_activity_runs.author_name (la même que notify-moment). */
+const WEEK_CARD = '#semaine';
+
+/**
+ * La carte « ton cercle a posté » sur l'écran verrouillé, jusqu'à minuit (heure de celui qui reçoit).
+ *   déjà une carte du jour affichée (rappel ou post d'ami précédent) : on la met à jour avec le nouveau texte et
+ *     l'alerte, si l'iPhone a rendu son jeton de mise à jour ; sinon la notification classique (jamais deux cartes)
+ *   aucune carte : on en lance une avec le jeton « push-to-start » (live_activity_tokens)
+ * Rend 'start' ou 'update' si Apple a accepté, null sinon.
+ */
+async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO: string }, alertTitle: string, alertBody: string, cardTitle: string): Promise<'start' | 'update' | null> {
+  try {
+    const deadline = new Date(clock.midnightISO).getTime() + 24 * 3600 * 1000;
+    if (deadline - Date.now() < 30 * 60 * 1000) return null; // moins de 30 minutes avant minuit : pas de carte
+    const t = T[lang];
+    const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
+    const alert = { title: alertTitle, body: alertBody, sound: 'default' };
+    const { data: running } = await supabase.from('live_activity_runs').select('update_id, update_token')
+      .eq('user_id', recipientId).eq('author_name', WEEK_CARD).gt('deadline', new Date().toISOString())
+      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    const jwt = await apnsToken();
+    if (!jwt) return null;
+    const apns = (device: string, aps: Record<string, unknown>) => fetch(`https://api.push.apple.com/3/device/${device}`, {
+      method: 'POST',
+      headers: { authorization: `bearer ${jwt}`, 'apns-topic': `${BUNDLE_ID}.push-type.liveactivity`, 'apns-push-type': 'liveactivity', 'apns-priority': '10', 'content-type': 'application/json' },
+      body: JSON.stringify({ aps }),
+    });
+    if (running) {
+      const r = running as { update_id: string; update_token: string | null };
+      if (!r.update_token) return null;
+      const res = await apns(r.update_token, { timestamp: Math.floor(Date.now() / 1000), event: 'update', 'stale-date': Math.floor(deadline / 1000), 'content-state': contentState, alert });
+      if (!res.ok) { console.error('carte cercle, mise à jour refusée', (await res.json().catch(() => ({})))?.reason || res.status); return null; }
+      await supabase.from('live_activity_runs').update({ content: contentState }).eq('update_id', r.update_id).eq('user_id', recipientId);
+      return 'update';
+    }
+    const { data: tok } = await supabase.from('live_activity_tokens').select('token').eq('user_id', recipientId).maybeSingle();
+    if (!tok?.token) return null;
+    const res = await apns(tok.token, {
+      timestamp: Math.floor(Date.now() / 1000),
+      event: 'start',
+      'stale-date': Math.floor(deadline / 1000),
+      'content-state': contentState,
+      'attributes-type': 'LiveActivityAttributes',
+      attributes: {
+        name: 'semaine', backgroundColor: '0A0A0A', titleColor: 'FFFFFF', subtitleColor: 'FFFFFFB3', progressViewTint: 'FFFFFF', progressViewLabelColor: 'FFFFFF',
+        // Toucher la carte ouvre la publication (App.tsx : reiz://post). La jauge se vide jusqu'à minuit.
+        deepLinkUrl: 'post', timerType: 'digital', imagePosition: 'right',
+        startDateInMilliseconds: Date.now(), remainingLabel: t.cardRemaining,
+      },
+      alert,
+    });
+    if (!res.ok) {
+      const reason = (await res.json().catch(() => ({})))?.reason || res.status;
+      console.error('carte cercle refusée', reason);
+      if (res.status === 410 || reason === 'BadDeviceToken' || reason === 'Unregistered') await supabase.from('live_activity_tokens').delete().eq('user_id', recipientId);
+      return null;
+    }
+    // Même suivi que la carte du jour : live-activity-tick la ferme dès que la personne a posté, et à minuit.
+    await supabase.from('live_activity_runs').insert({
+      update_id: crypto.randomUUID(), user_id: recipientId, deadline: new Date(deadline).toISOString(),
+      content: contentState, author_name: WEEK_CARD, phase: 'vert', update_token: null, lang,
+    });
+    return 'start';
+  } catch (e) {
+    console.error('carte cercle', e);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   const expected = Deno.env.get('WEBHOOK_SECRET');
   if (expected && req.headers.get('x-webhook-secret') !== expected) {
@@ -317,6 +386,8 @@ Deno.serve(async (req) => {
 
   let title = '';
   let body = '';
+  // Amis qui ont posté aujourd'hui, quand celui qui reçoit n'a pas encore posté un jour de séance (friend_post).
+  let circle: string[] | null = null;
   // Un commentaire GIF est enregistré comme « [GIF] lien » : la notification dit juste « GIF ».
   const said = (p?: string | null) => (/^\[GIF\] https:\/\//.test(p || '') ? t.gif : fill(t.quote, { text: clip(p, 90) }));
   switch (n.type) {
@@ -371,9 +442,9 @@ Deno.serve(async (req) => {
       if (morePosts > 0) body = `${body} ${morePosts === 1 ? t.friendPostMoreOne : fill(t.friendPostMore, { n: morePosts })}`;
       // 07/12/2026 (Yllan) : celui qui n'a pas encore posté un jour où sa séance est attendue reçoit, à la place,
       // « Léa et Tom ont posté aujourd'hui. Et toi ? ». Pas de notification en plus : c'est la même, mieux tournée.
-      const posted = await circlePostedToday(n.recipient_id, n.actor_id, name, clock);
-      if (posted) {
-        title = fill(posted.length > 1 ? t.circlePosted : t.circlePostedOne, { names: nameList(lang, posted) });
+      circle = await circlePostedToday(n.recipient_id, n.actor_id, name, clock);
+      if (circle) {
+        title = fill(circle.length > 1 ? t.circlePosted : t.circlePostedOne, { names: nameList(lang, circle) });
         body = t.circlePostedBody;
       }
       break;
@@ -455,6 +526,12 @@ Deno.serve(async (req) => {
       await markPushed(n.id);
       return new Response('live activity');
     }
+  }
+  // 07/12/2026 (Yllan : « je la veux réactive ») : « Léa et Hugo ont posté » part en carte sur l'écran verrouillé,
+  // avec la jauge jusqu'à minuit, comme la carte du jour. Sans jeton de carte : la notification classique ci-dessous.
+  if (circle) {
+    const card = await circleCard(lang, n.recipient_id, clock, title, body, fill(circle.length > 1 ? t.circleCardTitle : t.circleCardTitleOne, { names: nameList(lang, circle) }));
+    if (card) { await markPushed(n.id); return new Response(`circle card ${card}`); }
   }
   if (!token) return new Response('no token');
 

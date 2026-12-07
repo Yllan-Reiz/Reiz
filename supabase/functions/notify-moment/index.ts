@@ -119,6 +119,35 @@ async function startWeekCard(o: { userId: string; token: string; lang: Lang; dea
   }
 }
 
+/**
+ * Une carte « semaine » déjà affichée aujourd'hui (lancée par un post d'ami, send-push, 07/12/2026) : on la met à jour
+ * au lieu d'en lancer une seconde. Sans jeton de mise à jour : false, la notification classique prend le relais.
+ */
+async function updateRunningWeekCard(userId: string, o: { deadline: number; title: string; subtitle: string; alertTitle: string; alertBody: string }): Promise<boolean | null> {
+  const { data: running } = await supabase.from('live_activity_runs').select('update_id, update_token')
+    .eq('user_id', userId).eq('author_name', WEEK_CARD).gt('deadline', new Date().toISOString())
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (!running) return null; // aucune carte : à lancer
+  const r = running as { update_id: string; update_token: string | null };
+  if (!r.update_token) return false;
+  try {
+    const jwt = await apnsToken();
+    if (!jwt) return false;
+    const contentState = { title: o.title, subtitle: o.subtitle, timerEndDateInMilliseconds: o.deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
+    const res = await fetch(`https://api.push.apple.com/3/device/${r.update_token}`, {
+      method: 'POST',
+      headers: { authorization: `bearer ${jwt}`, 'apns-topic': `${BUNDLE_ID}.push-type.liveactivity`, 'apns-push-type': 'liveactivity', 'apns-priority': '10', 'content-type': 'application/json' },
+      body: JSON.stringify({ aps: { timestamp: Math.floor(Date.now() / 1000), event: 'update', 'stale-date': Math.floor(o.deadline / 1000), 'content-state': contentState, alert: { title: o.alertTitle, body: o.alertBody, sound: 'default' } } }),
+    });
+    if (!res.ok) { console.error('carte semaine, mise à jour refusée', (await res.json().catch(() => ({})))?.reason || res.status); return false; }
+    await supabase.from('live_activity_runs').update({ content: contentState }).eq('update_id', r.update_id).eq('user_id', userId);
+    return true;
+  } catch (e) {
+    console.error('carte semaine, mise à jour', e);
+    return false;
+  }
+}
+
 const first = (name?: string | null) => (name || '').split(' ')[0] || '';
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const daysBetween = (a: string, b: string) => Math.round((new Date(`${b}T12:00:00Z`).getTime() - new Date(`${a}T12:00:00Z`).getTime()) / DAY);
@@ -489,12 +518,16 @@ Deno.serve(async (req) => {
     // qu'il reste au moins 30 minutes.
     const deadline = L.midnight + DAY;
     const wantsCard = session && wk.left > 0 && !!cardToken && deadline - now.getTime() > 30 * 60 * 1000;
-    const carded = wantsCard && !dry && await startWeekCard({
-      userId: u.id, token: cardToken!, lang, deadline,
+    const card = {
+      deadline,
       title: atRisk ? t.weekRiskTitle : t.dayCardTitle,
       subtitle: wk.left === 1 ? t.weekCardTitleOne : fill(t.weekCardTitle, { n: wk.left }),
-      alertTitle: title, alertBody: body, remaining: t.cardRemaining,
-    });
+      alertTitle: title, alertBody: body,
+    };
+    // Une carte déjà affichée (post d'ami plus tôt) : mise à jour, jamais une seconde carte.
+    const updated = wantsCard && !dry ? await updateRunningWeekCard(u.id, card) : null;
+    const carded = updated !== null ? updated
+      : wantsCard && !dry && await startWeekCard({ userId: u.id, token: cardToken!, lang, ...card, remaining: t.cardRemaining });
     const kind = duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
     if (dry) pushes.push({ _who: u.full_name, _kind: `${kind}, ${wantsCard ? 'carte' : u.push_token ? 'notification' : 'rien'}, reste ${wk.left}`, title, body });
     // Carte acceptée par Apple : son alerte suffit, le moment est réglé. Sans jeton classique et sans carte : rien à envoyer.
