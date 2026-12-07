@@ -200,22 +200,26 @@ async function circlePostedToday(recipientId: string, actorId: string | null, ac
 
 /** Marque d'une carte « semaine » dans live_activity_runs.author_name (la même que notify-moment). */
 const WEEK_CARD = '#semaine';
+/** Durée de la carte « ton cercle a posté ». */
+const CIRCLE_CARD_MS = 15 * 60 * 1000;
 
 /**
- * La carte « ton cercle a posté » sur l'écran verrouillé, jusqu'à minuit (heure de celui qui reçoit).
- *   déjà une carte du jour affichée (rappel ou post d'ami précédent) : on la met à jour avec le nouveau texte et
- *     l'alerte, si l'iPhone a rendu son jeton de mise à jour ; sinon la notification classique (jamais deux cartes)
+ * La carte « ton cercle a posté » sur l'écran verrouillé, avec un compte à rebours de 15 minutes (07/12/2026, Yllan :
+ * « jusqu'à minuit c'est trop long »), jamais au-delà de minuit à l'heure de celui qui reçoit.
+ *   déjà une carte affichée (rappel du jour ou post d'ami précédent) : on la met à jour avec le nouveau texte et
+ *     l'alerte, si l'iPhone a rendu son jeton de mise à jour ; sinon la notification classique (jamais deux cartes).
+ *     Le compte à rebours repart pour 15 minutes, sauf celui du rappel du jour, qui garde son minuit.
  *   aucune carte : on en lance une avec le jeton « push-to-start » (live_activity_tokens)
  * Rend 'start' ou 'update' si Apple a accepté, null sinon.
  */
 async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO: string }, alertTitle: string, alertBody: string, cardTitle: string): Promise<'start' | 'update' | null> {
   try {
-    const deadline = new Date(clock.midnightISO).getTime() + 24 * 3600 * 1000;
-    if (deadline - Date.now() < 30 * 60 * 1000) return null; // moins de 30 minutes avant minuit : pas de carte
+    const midnight = new Date(clock.midnightISO).getTime() + 24 * 3600 * 1000;
+    let deadline = Math.min(Date.now() + CIRCLE_CARD_MS, midnight);
+    if (deadline - Date.now() < 2 * 60 * 1000) return null; // moins de 2 minutes avant minuit : pas de carte
     const t = T[lang];
-    const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
     const alert = { title: alertTitle, body: alertBody, sound: 'default' };
-    const { data: running } = await supabase.from('live_activity_runs').select('update_id, update_token')
+    const { data: running } = await supabase.from('live_activity_runs').select('update_id, update_token, deadline')
       .eq('user_id', recipientId).eq('author_name', WEEK_CARD).gt('deadline', new Date().toISOString())
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     const jwt = await apnsToken();
@@ -226,13 +230,16 @@ async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO:
       body: JSON.stringify({ aps }),
     });
     if (running) {
-      const r = running as { update_id: string; update_token: string | null };
+      const r = running as { update_id: string; update_token: string | null; deadline: string };
       if (!r.update_token) return null;
+      deadline = Math.max(deadline, new Date(r.deadline).getTime());
+      const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
       const res = await apns(r.update_token, { timestamp: Math.floor(Date.now() / 1000), event: 'update', 'stale-date': Math.floor(deadline / 1000), 'content-state': contentState, alert });
       if (!res.ok) { console.error('carte cercle, mise à jour refusée', (await res.json().catch(() => ({})))?.reason || res.status); return null; }
-      await supabase.from('live_activity_runs').update({ content: contentState }).eq('update_id', r.update_id).eq('user_id', recipientId);
+      await supabase.from('live_activity_runs').update({ content: contentState, deadline: new Date(deadline).toISOString() }).eq('update_id', r.update_id).eq('user_id', recipientId);
       return 'update';
     }
+    const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
     const { data: tok } = await supabase.from('live_activity_tokens').select('token').eq('user_id', recipientId).maybeSingle();
     if (!tok?.token) return null;
     const res = await apns(tok.token, {
