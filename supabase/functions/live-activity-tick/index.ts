@@ -7,9 +7,8 @@ import { T, asLang, fill } from './texts.ts';
 // classiques du duo. Quand l'heure est passée, on la ferme. Il faut le jeton de mise à jour que l'iPhone a donné
 // pour cette carte (live_activity_runs.update_token) : sans lui, rien à faire ici (les rappels classiques s'en chargent).
 //
-// Cartes « semaine » (jauge de fin de semaine, lancées par notify-moment, author_name = '#semaine') : elles vont
-// jusqu'à minuit, donc aucune alerte sonore au passage à l'orange ou au rouge (heures calmes), et elles se ferment
-// dès que la personne a posté.
+// Cartes « semaine » (lancées par notify-moment et send-push, author_name = '#semaine') : 15 minutes depuis le
+// 08/12/2026, aucune alerte sonore au passage à l'orange ou au rouge, fermées à l'heure ou dès que la personne a posté.
 //
 // Test sans rien envoyer : ?dry=1.
 //

@@ -46,6 +46,7 @@ import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, type PushMessage } 
 const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVICE_KEY')!);
 
 const DAY = 24 * 60 * 60 * 1000;
+const DAY_CARD_MS = 15 * 60 * 1000; // durée de la carte du jour sur l'écran verrouillé
 const WINDOW_FROM = 9 * 60;
 // 30/11/2026 (Yllan, séances vers 21 h 30) : jusqu'à 22 h. Avant : 20 h 50 au plus tard, 9 membres y étaient bloqués.
 const WINDOW_TO = 22 * 60;
@@ -514,13 +515,14 @@ Deno.serve(async (req) => {
     const special = duelText || enc || riskText;
     const title = special ? special.title : session ? t.momentSessionTitle : t.momentRecoveryTitle;
     const body = special ? special.body : [line, social].filter(Boolean).join(' ');
-    // La carte du jour : sur l'écran verrouillé jusqu'à minuit, si l'iPhone a donné son jeton, qu'une séance est due et
-    // qu'il reste au moins 30 minutes.
-    const deadline = L.midnight + DAY;
-    const wantsCard = session && wk.left > 0 && !!cardToken && deadline - now.getTime() > 30 * 60 * 1000;
+    // La carte du jour : 15 minutes sur l'écran verrouillé (jamais au-delà de minuit), si l'iPhone a donné son jeton et
+    // qu'une séance est due. 08/12/2026 : avant, elle allait jusqu'à minuit (« 3:46:… restant », coupé et incompris).
+    // Titre toujours court (« Ta séance du jour ») : la carte coupe tout ce qui dépasse une ligne ; l'alerte garde le texte complet.
+    const deadline = Math.min(now.getTime() + DAY_CARD_MS, L.midnight + DAY);
+    const wantsCard = session && wk.left > 0 && !!cardToken && deadline - now.getTime() > 2 * 60 * 1000;
     const card = {
       deadline,
-      title: atRisk ? t.weekRiskTitle : t.dayCardTitle,
+      title: t.dayCardTitle,
       subtitle: wk.left === 1 ? t.weekCardTitleOne : fill(t.weekCardTitle, { n: wk.left }),
       alertTitle: title, alertBody: body,
     };
