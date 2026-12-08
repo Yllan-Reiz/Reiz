@@ -8,6 +8,7 @@ import { currentUser } from '../lib/supabase';
 import { changelogUnseen } from '../lib/changelog';
 import { daysLabel } from '../constants';
 import { track } from '../lib/track';
+import { FEATURES } from '../lib/features';
 import { F } from '../styles';
 import { t, formatTime, lang } from '../i18n';
 
@@ -15,11 +16,13 @@ import { t, formatTime, lang } from '../i18n';
 // pourquoi maintenant, un bouton blanc. Rien ne s'affiche si les notifications sont déjà activées ou si on a déjà
 // demandé récemment.
 //   reaction / posted : moments clés (après l'Activité, après un post)
-//   launch : à l'ouverture, une fois la première semaine passée. Le rythme appris s'il y en a un (« Reiz a compris ton
-//     rythme »), sinon la demande régulière. Jamais par-dessus le Quoi de neuf.
+//   launch : à l'ouverture, une fois la première semaine passée (dès le 2e jour depuis le 08/12, FEATURES.notifAskFromDay2).
+//     Le rythme appris s'il y en a un (« Reiz a compris ton rythme »), sinon la demande régulière. Jamais par-dessus le
+//     Quoi de neuf.
 
 export type NotifNudgeReason = 'reaction' | 'posted' | 'launch';
-const WEEK_MS = 7 * 24 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+const WEEK_MS = 7 * DAY_MS;
 
 export function NotifNudge({ userId, reason, onDone }: { userId: string | null; reason: NotifNudgeReason | null; onDone: () => void }) {
   const insets = useSafeAreaInsets();
@@ -33,10 +36,11 @@ export function NotifNudge({ userId, reason, onDone }: { userId: string | null; 
     let alive = true;
     (async () => {
       if (reason === 'launch') {
-        // Pas pour un compte de moins d'une semaine (l'accueil vient de poser la question), ni par-dessus le Quoi de neuf.
+        // Pas le jour de l'inscription (l'accueil vient de poser la question), ni par-dessus le Quoi de neuf. Avant le
+        // 08/12 : pas la première semaine, et ceux qui avaient touché « Plus tard » partaient avant d'être relancés.
         const user = await currentUser();
         const age = user?.created_at ? Date.now() - new Date(user.created_at).getTime() : 0;
-        if (age < WEEK_MS || (await changelogUnseen())) { onDone(); return; }
+        if (age < (FEATURES.notifAskFromDay2 ? DAY_MS : WEEK_MS) || (await changelogUnseen())) { onDone(); return; }
       }
       const m = await notifAskMode(userId, reason === 'launch' ? 'launch' : 'moment');
       if (!m) { onDone(); return; }

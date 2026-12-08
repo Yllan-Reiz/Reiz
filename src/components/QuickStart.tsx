@@ -364,10 +364,14 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
             ))}
           {step === 'notifs' && (
             <>
-              <Primary label={FEATURES.notifsAfterGoal ? t('quick.notifsEnable') : t('welcome.enableNotifs')} onPress={() => answerNotifs(true)} busy={FEATURES.notifsAfterGoal && busy} />
-              <TouchableOpacity onPress={() => answerNotifs(false)} accessibilityRole="button" accessibilityLabel={t('quick.later')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
-              </TouchableOpacity>
+              {/* 08/12 (FEATURES.notifsNoLater) : un seul bouton, « Continuer », qui ouvre la question de l'iPhone. C'est
+                  elle qui laisse le choix ; « Plus tard » ici la court-circuitait (8 nouveaux sur 10). */}
+              <Primary label={FEATURES.notifsNoLater ? t('quick.continue') : FEATURES.notifsAfterGoal ? t('quick.notifsEnable') : t('welcome.enableNotifs')} onPress={() => answerNotifs(true)} busy={FEATURES.notifsAfterGoal && busy} />
+              {!FEATURES.notifsNoLater && (
+                <TouchableOpacity onPress={() => answerNotifs(false)} accessibilityRole="button" accessibilityLabel={t('quick.later')} style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold }}>{t('quick.later')}</Text>
+                </TouchableOpacity>
+              )}
             </>
           )}
           {step === 'people' && (added > 0

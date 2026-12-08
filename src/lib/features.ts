@@ -108,6 +108,16 @@ export const FEATURES = {
    *  redemande ensuite au bon moment (les deux mondes). */
   notifsAfterGoal: false,
 
+  // ---- 08/12/2026 (les 30 membres sans notifications). Chaque ligne à `false` ramène l'app d'avant, telle quelle.
+  /** Mesure du 08/12 : sur les 10 derniers inscrits qui ont vu l'écran des notifications de l'accueil, 8 ont touché
+   *  « Plus tard » (en 3 à 5 secondes) et aucun ne les a activées ensuite. Le bouton « Plus tard » disparaît : un seul
+   *  bouton, « Continuer », qui ouvre la question de l'iPhone (on peut toujours y répondre non, c'est elle qui décide).
+   *  Touche l'accueil : n'atteint les nouveaux qu'avec un build App Store (une mise à jour à distance arrive trop tard). */
+  notifsNoLater: true,
+  /** La demande à l'ouverture de l'app (NotifNudge, « launch ») dès le 2e jour au lieu d'attendre une semaine : ceux qui
+   *  ont touché « Plus tard » à l'accueil partaient avant qu'on la leur repose. Toujours 7 jours entre deux demandes. */
+  notifAskFromDay2: true,
+
   // ---- Enquête du 02/12/2026 (« pourquoi personne ne s'ajoute »)
   /** Étape « Qui tu connais ici ? » dans l'accueil express, juste avant le lien d'invitation : les ambassadeurs, les
    *  amis de celui qui t'a invité, les membres qui postent en ce moment. Mesure du 02/12 : 25 membres sans ami le soir

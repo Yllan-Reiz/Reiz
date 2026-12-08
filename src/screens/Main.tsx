@@ -491,7 +491,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
 
   // Rythme arrivé à échéance (phase 31) : clos en base, et le bilan s'ouvre une fois (« 41 séances sur 48, 85 % »).
   const [bilan, setBilan] = useState<(DoneObjective & { per_week: number; starts_at: string | null; deadline: string }) | null>(null);
-  // À l'ouverture : rythme appris ou demande régulière (NotifNudge décide, 7 jours d'écart, jamais la première semaine).
+  // À l'ouverture : rythme appris ou demande régulière (NotifNudge décide, 7 jours d'écart, jamais le jour de l'inscription).
   useEffect(() => {
     if (userId) askNotifs('launch', 3000);
   }, [userId, askNotifs]);
