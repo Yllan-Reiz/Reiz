@@ -631,6 +631,7 @@ export const es: Dict = {
     searchPlaceholder: 'Añadir o buscar amigos',
     clearSearch: 'Borrar la búsqueda',
     invite: 'Invita a tus amigos a Reiz',
+    inviteSub: 'Un toque y ya sois amigos',
     nobodyNew: 'Nadie nuevo por ahora',
     nobodyNewSub: 'Prueba con otra palabra, o invita a tus amigos con tu enlace',
     yourFriends: 'TUS AMIGOS',
@@ -1030,6 +1031,11 @@ export const es: Dict = {
     hintSaved: 'En tu historia, añádelo con el sticker «Foto» de Instagram.',
   },
   shareSheet: {
+    // Tarjeta para compartir al estilo Reiz (11/12/2026).
+    cardBadge: 'Invitación',
+    cardKicker: 'Únete al círculo de',
+    cardScan: 'Escanea.\nYa sois amigos.',
+    cardTagline: 'Tu círculo te mira.',
     scanInvite: 'Escanea para unirte a {who} en Reiz',
     message: 'Únete a mí en Reiz, nos motivamos juntos 💪',
     addMe: 'Añádeme: @{username}',

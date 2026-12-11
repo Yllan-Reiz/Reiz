@@ -105,7 +105,6 @@ export function FriendsGlassView(p: {
   onToggleClose: (id: string) => void;
   onInvite: () => void;
   /** Lien affiché sur la carte d'invitation (sans https://). */
-  inviteLink: string;
   myAvatar: string | null;
   myName: string;
   onHideSuggestion: (id: string) => void;
@@ -176,14 +175,15 @@ export function FriendsGlassView(p: {
         </GlassCard>
       </View>
 
-      {/* Invitation : ta photo, ton lien, et la carte de partage (QR code) au toucher. */}
+      {/* Invitation : ta photo, une phrase, et la carte de partage (QR code) au toucher. L'adresse du lien n'est plus
+          écrite ici (11/12/2026, « c'est moche ») : elle part dans le message, personne n'a à la lire. */}
       <TouchableOpacity onPress={p.onInvite} activeOpacity={0.85} style={{ paddingHorizontal: GUTTER, marginTop: 14 }} accessibilityRole="button" accessibilityLabel={t('friendsGlass.invite')}>
         <GlassCard radius={26}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, paddingRight: 18 }}>
             <Avatar url={p.myAvatar} name={p.myName || 'R'} size={50} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: '#fff', fontSize: 16, fontFamily: F.bold }} numberOfLines={1}>{t('friendsGlass.invite')}</Text>
-              <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular, marginTop: 2 }} numberOfLines={1}>{p.inviteLink}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 13, fontFamily: F.regular, marginTop: 2 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{t('friendsGlass.inviteSub')}</Text>
             </View>
             <Ionicons name="share-outline" size={24} color="#fff" />
           </View>

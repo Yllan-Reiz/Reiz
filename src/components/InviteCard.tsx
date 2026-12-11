@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
-import { View, Text, Image, Share } from 'react-native';
+import { View, Text, Image, Share, StyleSheet } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { requireOptionalNativeModule } from 'expo';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
@@ -9,7 +10,7 @@ import { track } from '../lib/track';
 import { F } from '../styles';
 import { t } from '../i18n';
 
-// La carte d'invitation (inspirée de BeReal) : ta photo, ton nom, ton @pseudo et le QR code de TON lien personnel.
+// La carte d'invitation : ta photo, ton nom, ton @pseudo et le QR code de TON lien personnel.
 // Celui qui le scanne et s'inscrit devient ton ami tout de suite, comme avec le lien envoyé par message.
 // Une seule carte et un seul partage pour toute l'app (12/11/2026) : la feuille de l'onglet Amis l'affiche, l'accueil
 // (« Qui te suit ? ») la garde hors de l'écran pour en faire l'image à poster sur Instagram.
@@ -22,7 +23,83 @@ export function clipboard(): any | null {
   return clip;
 }
 
-export const InviteCard = forwardRef<View, {
+// Deux dessins (11/12/2026, Yllan : « ça ressemble trop à BeReal, fais une carte plus dans le style de Reiz ») :
+//   'reiz'   : ta photo en plein cadre, assombrie vers le bas comme les séances du fil, le logo en haut, ton prénom
+//              en Inter Black serré, et le QR code en cases pleines sur une tuile blanche. Sans photo : une salle.
+//   'bereal' : le premier dessin, carte blanche, photo ronde qui dépasse, QR en points ronds. Code intact.
+// La feuille de partage (ShareProfileSheet) suit le même interrupteur pour son fond.
+export const CARD_LOOK: 'reiz' | 'bereal' = 'reiz';
+
+type CardProps = {
+  width: number;
+  name: string;
+  username?: string | null;
+  avatar?: string | null;
+  link: string;
+  personal: boolean;
+};
+
+const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, username, avatar, link, personal }, ref) {
+  const first = name.trim().split(' ')[0] || t('shareSheet.me');
+  const height = Math.round(width * 1.34);
+  const pad = Math.round(width * 0.06);
+  const qr = Math.round(width * 0.34);
+  // Taille du prénom calculée ici : adjustsFontSizeToFit écrase le texte en un point avec un interligne et un
+  // interlettrage négatif (vu le 11/12/2026). Inter Black fait environ 0,6 de large par lettre.
+  const nameSize = Math.round(Math.min(width * 0.135, (width - 2 * pad) / (0.6 * Math.max(first.length, 1))));
+  return (
+    <View ref={ref} collapsable={false} style={{ width, height, borderRadius: 32, overflow: 'hidden', backgroundColor: '#141414' }}>
+      <Image source={avatar ? { uri: avatar } : require('../../assets/sports/musculation.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      <LinearGradient
+        colors={['rgba(10,10,10,0.45)', 'rgba(10,10,10,0)', 'rgba(10,10,10,0.8)', 'rgba(10,10,10,0.97)']}
+        locations={[0, 0.2, 0.5, 0.78]}
+        style={StyleSheet.absoluteFill}
+      />
+      {/* Filet intérieur, comme les cartes noires de l'app. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 32, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }]} />
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: pad }}>
+        <Image source={require('../../assets/ecriture-reiz-blanc-trim.png')} style={{ width: 66, height: 66 * 318 / 900 }} resizeMode="contain" />
+        <View style={{ height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: 'rgba(38,38,40,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff', fontSize: 13, fontFamily: F.semibold }}>{t('shareSheet.cardBadge')}</Text>
+        </View>
+      </View>
+
+      <View style={{ position: 'absolute', left: pad, right: pad, bottom: pad }}>
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1}>{t('shareSheet.cardKicker')}</Text>
+        <Text
+          style={{ color: '#fff', fontSize: nameSize, lineHeight: Math.round(nameSize * 1.04), fontFamily: F.black, letterSpacing: -0.04 * nameSize, marginTop: 2 }}
+          numberOfLines={1}
+        >{first}</Text>
+        {!!username && <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold, marginTop: 2 }} numberOfLines={1}>@{username}</Text>}
+
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 16, marginTop: Math.round(width * 0.06) }}>
+          <View style={{ padding: 9, borderRadius: 18, backgroundColor: '#fafafa' }}>
+            <QrCode value={link} size={qr} look="square" logo={require('../../assets/ecriture-reiz-blanc.png')} />
+          </View>
+          <View style={{ flex: 1, paddingBottom: 2 }}>
+            {personal ? (
+              <>
+                <Text style={{ color: '#fff', fontSize: 18, lineHeight: 19, fontFamily: F.black, letterSpacing: -0.7 }}>{t('shareSheet.cardScan')}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.regular, marginTop: 8 }}>{t('shareSheet.cardTagline')}</Text>
+              </>
+            ) : (
+              <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 19, fontFamily: F.semibold }}>
+                {t('shareSheet.scan', { who: username ? `@${username}` : t('shareSheet.me') })}
+              </Text>
+            )}
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+});
+
+export const InviteCard = forwardRef<View, CardProps>(function InviteCard(props, ref) {
+  return CARD_LOOK === 'reiz' ? <ReizCard ref={ref} {...props} /> : <BeRealCard ref={ref} {...props} />;
+});
+
+const BeRealCard = forwardRef<View, {
   width: number;
   name: string;
   username?: string | null;
@@ -31,7 +108,7 @@ export const InviteCard = forwardRef<View, {
   link: string;
   /** Le lien est personnel : « Scanne pour rejoindre Léa ». Sinon l'ancienne phrase (télécharger puis ajouter). */
   personal: boolean;
-}>(function InviteCard({ width, name, username, avatar, link, personal }, ref) {
+}>(function BeRealCard({ width, name, username, avatar, link, personal }, ref) {
   const first = name.trim().split(' ')[0] || t('shareSheet.me');
   return (
     <View ref={ref} collapsable={false} style={{ width, alignItems: 'center' }}>

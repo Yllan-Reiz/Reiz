@@ -632,6 +632,7 @@ export const fr = {
     searchPlaceholder: 'Ajouter ou rechercher des amis',
     clearSearch: 'Effacer la recherche',
     invite: 'Invite tes amis sur Reiz',
+    inviteSub: 'Un clic et vous êtes amis',
     nobodyNew: "Personne de nouveau pour l'instant",
     nobodyNewSub: 'Essaie un autre mot, ou invite tes amis avec ton lien',
     yourFriends: 'TES AMIS',
@@ -1032,6 +1033,11 @@ export const fr = {
     hintSaved: "Dans ta story, ajoute-le avec le sticker « Photo » d'Instagram.",
   },
   shareSheet: {
+    // Carte de partage au style Reiz (11/12/2026).
+    cardBadge: 'Invitation',
+    cardKicker: 'Rejoins le cercle de',
+    cardScan: 'Scanne.\nVous êtes amis.',
+    cardTagline: 'Ton cercle te regarde.',
     scanInvite: 'Scanne pour rejoindre {who} sur Reiz',
     message: 'Rejoins-moi sur Reiz, on se motive ensemble 💪',
     addMe: 'Ajoute-moi : @{username}',

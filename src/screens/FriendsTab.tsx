@@ -65,7 +65,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   const blockedReady = useRef<Promise<Set<string>>>(Promise.resolve(new Set()));
   const [myUsername, setMyUsername] = useState<string | null>(null);
   const [myName, setMyName] = useState('');
-  // Mon lien d'invitation personnel (le même qu'à l'accueil et que le QR code), affiché sur la carte d'invitation.
+  // Mon lien d'invitation personnel (le même qu'à l'accueil et que le QR code), pour l'ancien partage en texte.
   const [myLink, setMyLink] = useState<string>(() => currentInviteLink() ?? APP_STORE_URL);
   useEffect(() => {
     if (!currentUserId) return;
@@ -493,7 +493,6 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
           onViewProfile={onViewProfile}
           onToggleClose={toggleClose}
           onInvite={inviteFriends}
-          inviteLink={myLink.replace('https://', '')}
           myAvatar={myAvatar}
           myName={myName}
           onHideSuggestion={hideSuggestion}

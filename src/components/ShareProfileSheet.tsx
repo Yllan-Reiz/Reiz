@@ -6,7 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GlassSurface, ANDROID_BLUR_METHOD } from './GlassSurface';
-import { InviteCard, shareInviteCard, clipboard } from './InviteCard';
+import { InviteCard, shareInviteCard, clipboard, CARD_LOOK } from './InviteCard';
 import { APP_STORE_URL } from '../constants';
 import { currentUser } from '../lib/supabase';
 import { currentInviteLink, myInviteLink, shareInvite, type InviteChannel } from '../lib/invites';
@@ -97,10 +97,10 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
   return (
     <Modal visible={visible} animationType="fade" presentationStyle="overFullScreen" transparent onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
-        {/* Fond : ta photo floutée, comme la carte BeReal. */}
+        {/* Fond : ta photo floutée. Carte Reiz (CARD_LOOK) : presque noire, la photo n'est plus qu'une lueur derrière la carte. */}
         {avatar ? <Image source={{ uri: avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={Platform.OS === 'ios' ? 0 : 20} /> : null}
         <BlurView intensity={80} tint="dark" experimentalBlurMethod={ANDROID_BLUR_METHOD} style={StyleSheet.absoluteFill} />
-        <LinearGradient colors={['rgba(10,10,10,0.35)', 'rgba(10,10,10,0.7)']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={CARD_LOOK === 'reiz' ? ['rgba(10,10,10,0.78)', 'rgba(10,10,10,0.94)'] : ['rgba(10,10,10,0.35)', 'rgba(10,10,10,0.7)']} style={StyleSheet.absoluteFill} />
 
         <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, flexDirection: 'row' }}>
           <TouchableOpacity onPress={onClose} accessibilityLabel={t('common.close')} hitSlop={10}>
