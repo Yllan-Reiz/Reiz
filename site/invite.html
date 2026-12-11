@@ -44,7 +44,7 @@
   <div class="card">
     <img src="logo-reiz.png" alt="Reiz" class="logo" />
     <h1 id="title">Tu es invité<span id="byName"></span> dans un cercle Reiz.</h1>
-    <p class="sub">Sur Reiz, ton cercle voit ta progression chaque jour. Pas d'excuse, pas d'abandon.</p>
+    <p class="sub" id="sub">Sur Reiz, ton cercle voit ta progression chaque jour. Pas d'excuse, pas d'abandon.</p>
 
     <a class="btn btn-primary" id="download" href="#">Télécharger Reiz</a>
     <a class="btn btn-secondary" id="openApp" href="#">J'ai déjà l'app : l'ouvrir</a>
@@ -95,6 +95,24 @@
 
       openApp.setAttribute('href', deepLink);
       var title = document.getElementById('title');
+      var sub = document.getElementById('sub');
+
+      // Nom du groupe : il vient de la base, écrit comme du texte, jamais comme du HTML.
+      function showGroup(g) {
+        var n = Number(g.members) || 0;
+        if (!g.open) {
+          title.textContent = g.name + ' ne prend plus personne.';
+          document.title = g.name + ' sur Reiz';
+          sub.textContent = 'Ce lien est fermé, ou le groupe est complet. Demande un nouveau lien à la personne qui te l\'a envoyé.';
+          searchHint.textContent = 'Tu peux quand même télécharger Reiz et ajouter tes amis dans l\'onglet Amis.';
+          return;
+        }
+        title.textContent = 'Rejoins ' + g.name + ' sur Reiz.';
+        document.title = 'Rejoins ' + g.name + ' sur Reiz';
+        sub.textContent = (n > 1 ? n + ' membres y sont déjà. ' : n === 1 ? '1 membre y est déjà. ' : '')
+          + 'En t\'inscrivant avec ce lien, tu deviens ami avec tout le groupe : chacun voit les séances des autres.';
+        searchHint.textContent = 'Inscris-toi dans l\'heure, avec ce téléphone et sur le même réseau (wifi ou 4G) : tu entres directement dans le groupe. Sinon, une fois inscrit, rouvre ce lien et touche « J\'ai déjà l\'app ».';
+      }
       if (code) {
         searchHint.textContent = 'Inscris-toi aujourd\'hui avec ce téléphone : tu retrouveras la personne qui t\'a invité dans tes amis.';
         // Prénom et @pseudo de celui qui invite. Sans réponse, la page garde son texte général.
@@ -105,6 +123,8 @@
             body: JSON.stringify({ p_code: code })
           }).then(function (r) { return r.ok ? r.json() : null; }).then(function (who) {
             if (!who || !who.name) return;
+            // Lien de groupe (phase 52, BDS, promo, club) : qui s'inscrit devient ami avec tout le groupe.
+            if (who.kind === 'group') { showGroup(who); return; }
             // Prénom et pseudo viennent de la base : écrits comme du texte, jamais comme du HTML.
             title.textContent = who.name + ' t\'invite dans son cercle Reiz.';
             document.title = who.name + ' t\'invite sur Reiz';
