@@ -94,6 +94,10 @@ type Texts = {
   // Bilan du cercle, le dimanche à 18 h (notify-week-bilan, 04/12/2026)
   weekBilanTitle: string; weekBilanCountOne: string; weekBilanCount: string; weekBilanNone: string; weekBilanAll: string;
   weekBilanFirst: string; weekBilanFirstYou: string; weekBilanYouDone: string; weekBilanOneLeft: string; weekBilanReset: string;
+  // Défi des promos, le dimanche à 19 h (notify-promo-challenge, 11/12/2026). {rank} : « 2e », « 2nd », « 2.ª », « 2 ».
+  promoTitle: string; promoWeekFirst: string; promoWeekTied: string; promoWeekRank: string;
+  promoEndFirst: string; promoEndTied: string; promoEndRank: string; promoNobody: string;
+  promoPassOne: string; promoPass: string; promoYourTurn: string; promoHold: string; promoReset: string; promoFinal: string;
 };
 
 export const T: Record<Lang, Texts> = {
@@ -181,6 +185,13 @@ export const T: Record<Lang, Texts> = {
     weekBilanNone: "Personne n'a encore validé sa semaine.", weekBilanAll: "Tout ton cercle a validé sa semaine : {n} sur {n}.",
     weekBilanFirst: "{name} a validé en premier.", weekBilanFirstYou: "Tu as validé en premier.", weekBilanYouDone: "Ta semaine est validée.",
     weekBilanOneLeft: "Il te manque 1 séance, tu as jusqu'à minuit.", weekBilanReset: "Lundi, tout repart à zéro.",
+    promoTitle: "Défi {name}", promoWeekFirst: "Ta promo est 1re de la semaine {week}.", promoWeekTied: "Ta promo est à égalité en tête de la semaine {week}.",
+    promoWeekRank: "Ta promo est {rank} de la semaine {week}.", promoEndFirst: "Dernier soir du défi : ta promo est 1re au général.",
+    promoEndTied: "Dernier soir du défi : ta promo est à égalité en tête.", promoEndRank: "Dernier soir du défi : ta promo est {rank} au général.",
+    promoNobody: "Aucune promo n'a encore de séance cette semaine. Une séance ce soir et la tienne passe en tête.",
+    promoPassOne: "Encore 1 séance avant minuit pour passer devant {ahead}.", promoPass: "Encore {n} séances avant minuit pour passer devant {ahead}.",
+    promoYourTurn: "Ta séance de ce soir compte encore.", promoHold: "Tout se joue avant minuit.", promoReset: "Lundi, tout repart à zéro.",
+    promoFinal: "Le résultat tombe à minuit.",
   },
   en: {
     someone: 'Someone', yourFriend: 'Your friend', gif: 'GIF', quote: '"{text}"',
@@ -266,6 +277,13 @@ export const T: Record<Lang, Texts> = {
     weekBilanNone: "No one has completed their week yet.", weekBilanAll: "Your whole circle completed its week: {n} of {n}.",
     weekBilanFirst: "{name} got there first.", weekBilanFirstYou: "You got there first.", weekBilanYouDone: "Your week is complete.",
     weekBilanOneLeft: "You are 1 session short, you have until midnight.", weekBilanReset: "On Monday, it all starts over.",
+    promoTitle: "{name} challenge", promoWeekFirst: "Your class is 1st in week {week}.", promoWeekTied: "Your class is tied for 1st in week {week}.",
+    promoWeekRank: "Your class is {rank} in week {week}.", promoEndFirst: "Last night of the challenge: your class is 1st overall.",
+    promoEndTied: "Last night of the challenge: your class is tied for 1st.", promoEndRank: "Last night of the challenge: your class is {rank} overall.",
+    promoNobody: "No class has a session yet this week. One session tonight and yours takes the lead.",
+    promoPassOne: "1 more session before midnight to pass {ahead}.", promoPass: "{n} more sessions before midnight to pass {ahead}.",
+    promoYourTurn: "Your session tonight still counts.", promoHold: "It all comes down to midnight.", promoReset: "On Monday, it all starts over.",
+    promoFinal: "The result is in at midnight.",
   },
   es: {
     someone: 'Alguien', yourFriend: 'Tu amigo', gif: 'GIF', quote: '«{text}»',
@@ -351,6 +369,13 @@ export const T: Record<Lang, Texts> = {
     weekBilanNone: "Nadie ha completado su semana todavía.", weekBilanAll: "Todo tu círculo ha completado su semana: {n} de {n}.",
     weekBilanFirst: "{name} lo logró antes que nadie.", weekBilanFirstYou: "Lo lograste antes que nadie.", weekBilanYouDone: "Tu semana está completada.",
     weekBilanOneLeft: "Te falta 1 sesión, tienes hasta medianoche.", weekBilanReset: "El lunes, todo vuelve a empezar.",
+    promoTitle: "Desafío {name}", promoWeekFirst: "Tu promoción va 1.ª en la semana {week}.", promoWeekTied: "Tu promoción va empatada en cabeza en la semana {week}.",
+    promoWeekRank: "Tu promoción va {rank} en la semana {week}.", promoEndFirst: "Última noche del desafío: tu promoción va 1.ª en la general.",
+    promoEndTied: "Última noche del desafío: tu promoción va empatada en cabeza.", promoEndRank: "Última noche del desafío: tu promoción va {rank} en la general.",
+    promoNobody: "Ninguna promoción tiene aún una sesión esta semana. Una sesión esta noche y la tuya pasa a liderar.",
+    promoPassOne: "1 sesión más antes de medianoche para adelantar a {ahead}.", promoPass: "{n} sesiones más antes de medianoche para adelantar a {ahead}.",
+    promoYourTurn: "Tu sesión de esta noche todavía cuenta.", promoHold: "Todo se decide antes de medianoche.", promoReset: "El lunes, todo vuelve a empezar.",
+    promoFinal: "El resultado llega a medianoche.",
   },
   he: {
     someone: 'מישהו', yourFriend: 'החבר/ה שלך', gif: 'GIF', quote: '"{text}"',
@@ -436,6 +461,13 @@ export const T: Record<Lang, Texts> = {
     weekBilanNone: "אף אחד עוד לא עמד בשבוע.", weekBilanAll: "כל המעגל שלכם עמד בשבוע: {n} מתוך {n}.",
     weekBilanFirst: "{name} הגיע/ה ראשון/ה.", weekBilanFirstYou: "הגעתם ראשונים.", weekBilanYouDone: "השבוע שלכם הושלם.",
     weekBilanOneLeft: "חסר לכם אימון אחד, יש לכם עד חצות.", weekBilanReset: "ביום שני הכול מתחיל מחדש.",
+    promoTitle: "אתגר {name}", promoWeekFirst: "המחזור שלכם במקום הראשון בשבוע {week}.", promoWeekTied: "המחזור שלכם בתיקו על המקום הראשון בשבוע {week}.",
+    promoWeekRank: "המחזור שלכם במקום {rank} בשבוע {week}.", promoEndFirst: "ערב אחרון באתגר: המחזור שלכם במקום הראשון בדירוג הכללי.",
+    promoEndTied: "ערב אחרון באתגר: המחזור שלכם בתיקו על המקום הראשון.", promoEndRank: "ערב אחרון באתגר: המחזור שלכם במקום {rank} בדירוג הכללי.",
+    promoNobody: "לאף מחזור עוד אין אימון השבוע. אימון אחד הערב והמחזור שלכם עובר להוביל.",
+    promoPassOne: "עוד אימון אחד לפני חצות כדי לעקוף את {ahead}.", promoPass: "עוד {n} אימונים לפני חצות כדי לעקוף את {ahead}.",
+    promoYourTurn: "האימון שלכם הערב עדיין נחשב.", promoHold: "הכול נקבע עד חצות.", promoReset: "ביום שני הכול מתחיל מחדש.",
+    promoFinal: "התוצאה תתפרסם בחצות.",
   },
 };
 

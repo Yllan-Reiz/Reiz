@@ -34,6 +34,11 @@ import { APP_VERSION } from '../constants';
 //   post_open { from: 'circle_week' }                  bouton « Poster ma séance » du tableau, le dernier jour
 //   circle_week_tab  { tab, by, waiting }              onglet affiché (tab: board | waiting ; by: tap | swipe)
 //
+// Le défi des promos (11/12/2026), derrière FEATURES.promoChallenge :
+//   promo_challenge_open { from, state, week }   le classement s'ouvre (from: card = carte du fil ; push = notification du dimanche 19 h)
+//   promo_challenge_tab  { tab, by }             onglet affiché (tab: week | total)
+//   post_open { from: 'promo_challenge' }        bouton « Poster ma séance » du classement
+//
 // Notifications (05/12/2026) :
 //   notif_open { type, launch }   notification touchée (type = data.type ; launch = c'est elle qui a lancé l'app fermée)
 

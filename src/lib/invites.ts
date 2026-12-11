@@ -1,9 +1,10 @@
-import { Linking, Platform, Share } from 'react-native';
+import { Alert, Linking, Platform, Share } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabase';
 import { LANDING_URL, APP_STORE_URL } from '../constants';
 import { track } from './track';
 import { t } from '../i18n';
+import { FEATURES } from './features';
 
 // Lien d'invitation personnel (1.4, phase 35).
 //   Chaque compte a un code secret : https://reiz-landing.netlify.app/invite.html?c=CODE
@@ -19,7 +20,63 @@ const PENDING_CODE = 'reiz.pending_invite_code'; // nouveau lien : code secret
 const CLAIMED_KEY = (uid: string) => `reiz.invite_claimed.${uid}`;
 const CODE_KEY = (uid: string) => `reiz.invite_code.${uid}`;
 
-export type InviteOutcome = { status: 'friends' | 'requested' | 'already' | 'none'; name?: string | null };
+// Lien de groupe (phase 52) : même adresse, même code dans l'URL. Le serveur répond avec `group` (nom, et combien
+// d'autres membres il y avait à l'entrée), ou avec le statut « full » / « closed » si le groupe ne prend plus personne.
+export type InviteGroup = { name: string; members: number };
+export type InviteOutcome = {
+  status: 'friends' | 'requested' | 'already' | 'none' | 'full' | 'closed';
+  name?: string | null;
+  group?: InviteGroup | null;
+};
+
+const readGroup = (d: any): InviteGroup | null =>
+  FEATURES.groupLinks && d?.group && typeof d.group.name === 'string'
+    ? { name: d.group.name, members: Math.max(0, Number(d.group.members) || 0) }
+    : null;
+
+// La dernière invitation honorée (amis d'office). App.tsx peut la consommer à l'entrée avant que l'accueil ne la
+// demande à son tour (connexion Apple ou Google) : l'accueil la retrouve ici pour afficher son message.
+let recent: { outcome: InviteOutcome; at: number } | null = null;
+const remember = (o: InviteOutcome): InviteOutcome => {
+  if (FEATURES.groupLinks && (o.status === 'friends' || (o.status === 'already' && o.group))) recent = { outcome: o, at: Date.now() };
+  return o;
+};
+/** L'invitation honorée dans les 15 dernières minutes, s'il y en a une. */
+export const recentInvite = (): InviteOutcome | null =>
+  recent && Date.now() - recent.at < 15 * 60 * 1000 ? recent.outcome : null;
+
+/**
+ * Quelqu'un qui a déjà l'app touche un lien de groupe : une fenêtre dit ce qui s'est passé (sinon le fil se recharge
+ * sans un mot). Rien pour un lien perso : son comportement ne change pas.
+ */
+export function groupNotice(r: InviteOutcome | null | undefined) {
+  if (!FEATURES.groupLinks || !r) return;
+  if (r.group && r.status === 'friends') {
+    const n = r.group.members;
+    Alert.alert(
+      t('invite.groupJoinedTitle', { name: r.group.name }),
+      n === 0 ? t('invite.groupFirst') : n === 1 ? t('invite.groupJoinedOne') : t('invite.groupJoinedMany', { n }),
+    );
+  } else if (r.group && r.status === 'already') {
+    Alert.alert(t('invite.groupAlreadyTitle', { name: r.group.name }));
+  } else if (r.status === 'full' || r.status === 'closed') {
+    Alert.alert(t(r.status === 'full' ? 'invite.groupFullTitle' : 'invite.groupClosedTitle', { name: r.name || '' }), t('invite.groupNoEntry'));
+  }
+}
+
+/**
+ * Quelqu'un qui a déjà l'app touche un lien : une fenêtre dit ce qui vient de se passer (phase 54, 11/12/2026).
+ * Lien d'un ami : « Léa et toi, vous êtes amis ». Lien de groupe : groupNotice. Avant, le fil se rechargeait sans un mot.
+ */
+export function inviteNotice(r: InviteOutcome | null | undefined) {
+  if (!r) return;
+  if (r.group || r.status === 'full' || r.status === 'closed') { groupNotice(r); return; }
+  if (r.status === 'friends') {
+    Alert.alert(r.name ? t('invite.friendTitle', { name: r.name }) : t('invite.friendTitleNoName'), t('invite.friendSub'));
+  } else if (r.status === 'already' && r.name) {
+    Alert.alert(t('invite.friendAlreadyTitle', { name: r.name }));
+  }
+}
 
 const param = (url: string, key: string): string | null => {
   const m = url.match(new RegExp(`[?&]${key}=([^&#\\s]+)`, 'i'));
@@ -66,7 +123,9 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
     if (error || data?.status === 'none' || data?.status === 'no_profile') return { status: 'none' };
     AsyncStorage.multiRemove([PENDING_CODE, PENDING_KEY]).catch(() => {});
     AsyncStorage.setItem(CLAIMED_KEY(currentUserId), '1').catch(() => {});
-    return { status: ['friends', 'requested', 'already'].includes(data?.status) ? data.status : 'none', name: data?.name ?? null };
+    const known = ['friends', 'requested', 'already'].includes(data?.status)
+      || (FEATURES.groupLinks && ['full', 'closed'].includes(data?.status));
+    return remember({ status: known ? data.status : 'none', name: data?.name ?? null, group: readGroup(data) });
   }
 
   if (ref) {
@@ -87,7 +146,7 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   const { data, error } = await supabase.rpc('claim_invite');
   if (error || data?.status === 'no_profile') return { status: 'none' }; // profil pas encore créé, réseau, fonction absente : on réessaiera
   AsyncStorage.setItem(CLAIMED_KEY(currentUserId), '1').catch(() => {});
-  return { status: data?.status === 'friends' ? 'friends' : 'none', name: data?.name ?? null };
+  return remember({ status: data?.status === 'friends' ? 'friends' : 'none', name: data?.name ?? null, group: readGroup(data) });
 }
 
 // ---- Mon lien ----

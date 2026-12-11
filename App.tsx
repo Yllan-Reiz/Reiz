@@ -18,7 +18,7 @@ import { resetInviteLink } from './src/lib/invites';
 import { setMe } from './src/lib/me';
 import { authBusy } from './src/lib/authBusy';
 import { stopAllPresence, pauseAutoPresence } from './src/lib/presence'; // importe aussi la tâche de détection d'arrivée
-import { captureInviteFromUrl, consumePendingInvite } from './src/lib/invites';
+import { captureInviteFromUrl, consumePendingInvite, inviteNotice } from './src/lib/invites';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { Splash } from './src/screens/Splash';
 import { Onboarding } from './src/screens/Onboarding';
@@ -81,6 +81,11 @@ function AppInner() {
   const notifListener = useRef<any>(null);
   const responseListener = useRef<any>(null);
   const registeredUserId = useRef<string | null>(null);
+  // Date de création du compte connecté : un compte de moins de 2 heures est dans l'accueil, qui affiche lui-même
+  // « Tu as rejoint BDS ENSEA » (lien de groupe) ; les autres ont une fenêtre (inviteNotice : ami ou groupe).
+  const userCreatedAt = useRef<string | null>(null);
+  const youngAccount = (createdAt = userCreatedAt.current) =>
+    !!createdAt && Date.now() - new Date(createdAt).getTime() < 2 * 3600 * 1000;
   // Carte du duo touchée alors que l'app démarrait : on ouvre la publication une fois connecté.
   const pendingDuo = useRef<string | null>(null);
   // Mise à jour à distance déjà téléchargée (expo-updates la récupère au lancement) : appliquée au prochain retour
@@ -140,7 +145,10 @@ function AppInner() {
     Linking.getInitialURL().then((url) => { handleAuthUrl(url); captureInviteFromUrl(url, registeredUserId.current); openDuo(url); });
     const linkSub = Linking.addEventListener('url', ({ url }) => {
       handleAuthUrl(url);
-      captureInviteFromUrl(url, registeredUserId.current).then(r => { if (r?.status === 'friends') setMainKey(k => k + 1); }).catch(() => {});
+      captureInviteFromUrl(url, registeredUserId.current).then(r => {
+        if (r?.status === 'friends') setMainKey(k => k + 1);
+        if (!youngAccount()) inviteNotice(r);
+      }).catch(() => {});
       openDuo(url);
     });
     // Une carte du duo dont l'heure est passée ne reste pas affichée.
@@ -183,7 +191,11 @@ function AppInner() {
       if (!viaEmail) await ensureProfile(user).catch(() => {});
       maybeRegisterPush(user);
       // Invitation : lien reçu, ou lien ouvert juste avant l'installation. Amis d'office : le fil se recharge.
-      consumePendingInvite(user.id, user.created_at).then(r => { if (r.status === 'friends') setMainKey(k => k + 1); }).catch(() => {});
+      userCreatedAt.current = user.created_at ?? null;
+      consumePendingInvite(user.id, user.created_at).then(r => {
+        if (r.status === 'friends') setMainKey(k => k + 1);
+        if (!youngAccount(user.created_at)) inviteNotice(r);
+      }).catch(() => {});
       setScreen(s => (s === 'post' ? s : pendingDuo.current ? 'post' : 'main'));
       pendingDuo.current = null;
     };
@@ -212,6 +224,7 @@ function AppInner() {
       if (event === 'SIGNED_OUT') {
         enteredUser.id = null;
         registeredUserId.current = null;
+        userCreatedAt.current = null;
         stopAllPresence(); // plus de détection d'arrivée pour un compte déconnecté
         cacheClearAll(); resetSignedCache(); resetUserCards(); resetCloseCircle(); // rien de ce compte ne reste affiché pour le suivant
         // Audit du 30/11/2026 : ces quatre mémoires-là restaient. Le compte suivant, sans photo de profil, voyait la

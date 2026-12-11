@@ -13,7 +13,7 @@ import { frError } from '../lib/helpers';
 import { signOne, uploadImage, resetSignedCache, MEDIA } from '../lib/storage';
 import { askCamera } from '../lib/mediaPerms';
 import { createGoal } from '../lib/createGoal';
-import { consumePendingInvite, shareInvite, myInviteLink, type InviteChannel } from '../lib/invites';
+import { consumePendingInvite, shareInvite, myInviteLink, recentInvite, type InviteChannel, type InviteGroup } from '../lib/invites';
 import { APP_STORE_URL } from '../constants';
 import { registerForPushNotifications } from '../lib/notifications';
 import { track, getInstallId } from '../lib/track';
@@ -97,6 +97,8 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   const [added, setAdded] = useState(0);
   // Celui qui m'a invité, si je suis arrivé par son lien : nous sommes déjà amis.
   const [invitedBy, setInvitedBy] = useState<string | null>(null);
+  // Ou le groupe que j'ai rejoint par son lien (phase 52) : je suis ami avec ses membres.
+  const [invitedGroup, setInvitedGroup] = useState<InviteGroup | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
   // Pour la carte d'invitation (image à poster sur Instagram) : mon nom, mon @pseudo, mon lien.
   const [me, setMe] = useState<{ name: string; username: string | null }>({ name: '', username: null });
@@ -160,8 +162,16 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
       // Relie l'écran d'inscription (anonyme) à ce compte, pour l'entonnoir.
       getInstallId().then(install => track('onboarding_account', { install, provider: String(user.app_metadata?.provider ?? 'email') }, 'onboarding')).catch(() => {});
       // Le profil existe forcément ici : c'est le bon moment pour retrouver l'invitation (lien reçu ou lien différé).
-      consumePendingInvite(user.id, user.created_at).then(r => {
-        if (!alive || r.status !== 'friends') return;
+      consumePendingInvite(user.id, user.created_at).then(r0 => {
+        // L'entrée dans l'app (App.tsx) a pu honorer l'invitation juste avant : on la retrouve (FEATURES.groupLinks).
+        const r = r0.status === 'friends' || (r0.status === 'already' && r0.group) ? r0 : (recentInvite() ?? r0);
+        if (!alive) return;
+        if (r.group && (r.status === 'friends' || r.status === 'already')) {
+          wrote.current = true;
+          setInvitedGroup(r.group);
+          return;
+        }
+        if (r.status !== 'friends') return;
         wrote.current = true;
         setInvitedBy(r.name || '');
       }).catch(() => {});
@@ -183,7 +193,7 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
     Keyboard.dismiss();
     if (preview) { onClose(false); return; }
     track('welcome_end', { step, via, flow: 'quick' }, 'welcome');
-    track('onboarding_done', { objective: madeObjective.current, invites: sent, invited_by_link: invitedBy !== null }, 'onboarding');
+    track('onboarding_done', { objective: madeObjective.current, invites: sent, invited_by_link: invitedBy !== null, group: invitedGroup !== null }, 'onboarding');
     if (userId) await AsyncStorage.setItem(seenKey(userId), '1').catch(() => {});
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     onClose(wrote.current);
@@ -564,10 +574,16 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
                       <Text style={[title, { textAlign: 'center' }]} maxFontSizeMultiplier={1.2}>{t('quick.inviteTitle')}</Text>
                       <Text style={[sub, { textAlign: 'center' }]}>{t('quick.inviteSub')}</Text>
                     </Rise>
-                    {invitedBy !== null && !!invitedBy && (
+                    {(invitedGroup !== null || (invitedBy !== null && !!invitedBy)) && (
                       <Rise delay={120} style={{ marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' }}>
                         <Ionicons name="checkmark-circle" size={20} color="#fff" />
-                        <Text style={{ flex: 1, color: '#fff', fontSize: 14, lineHeight: 19, fontFamily: F.semibold }}>{t('quick.alreadyFriend', { name: invitedBy })}</Text>
+                        <Text style={{ flex: 1, color: '#fff', fontSize: 14, lineHeight: 19, fontFamily: F.semibold }}>
+                          {invitedGroup
+                            ? invitedGroup.members === 0 ? t('quick.groupFirst', { name: invitedGroup.name })
+                              : invitedGroup.members === 1 ? t('quick.groupJoinedOne', { name: invitedGroup.name })
+                              : t('quick.groupJoinedMany', { name: invitedGroup.name, n: invitedGroup.members })
+                            : t('quick.alreadyFriend', { name: invitedBy })}
+                        </Text>
                       </Rise>
                     )}
                     <View style={{ marginTop: 24, gap: 14 }}>

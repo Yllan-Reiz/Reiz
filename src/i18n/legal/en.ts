@@ -32,7 +32,7 @@ export const legalEn = ({ withContacts, email }: LegalCtx): LegalDoc[] => [
   {
     id: 'privacy',
     title: 'Privacy policy',
-    updated: 'December 2, 2026',
+    updated: 'December 11, 2026',
     intro: NOTE,
     sections: [
       { h: '1. Who are we?', p: [`Reiz is a mobile app published by Yllan Karsenty ("we"). It lets you track your personal goals and share your progress with a circle of friends. For any question about your data: ${email}.`] },
@@ -43,6 +43,7 @@ export const legalEn = ({ withContacts, email }: LegalCtx): LegalDoc[] => [
         'Technical data: your device\'s push notification token (if you accept notifications), technical security logs.',
         'Training places (optional): if you turn on arrival detection, your location is read on your phone to know when you arrive at a place you chose (your gym, your field). The coordinates of these places stay on your phone and are never sent to our servers. Only the event "arrived at <place name>", with the time, is recorded, and visible to your close circle.',
         "Invitation link: when you open a friend's invitation link, we keep a one-way fingerprint of the network the visit comes from (never the address itself) for 48 hours at most. It is only used to connect you to that friend if you install the app right after.",
+        "Group link: a club, an association or a class can have its own Reiz link. If you sign up with that link, or tap it when you already have the app, you join the group: you become friends with each of its members, and those who join later become your friends (except people you have blocked or whose request you declined). We keep the group you joined and the date. You can remove or block any of these friends at any time, and your group membership is deleted with your account. If your group takes part in a challenge between groups, the ranking shows the challenge's members each group's name, number of members and number of sessions, never any per-person detail or photo; sessions from a \"Private\" goal do not count.",
         "Sign-up journey measurement: the app records the steps you complete (first-name screen shown, goal created, invitation sent, first session) so we can see where sign-up gets stuck. Before your account exists, these steps are tied to a random identifier generated on your phone, which says nothing about you. It also records where a friend request starts from (search, suggestion, profile, contacts), the number of results of a friend search, without the text you typed, and, if you open “Find my contacts”, how many contacts were read and how many are already on Reiz, without any name or address.",
         ...(withContacts ? ['Contacts (optional): if you tap "Find my contacts", your phone asks for access to your address book. Names, emails and numbers stay on your phone. To tell you which of your contacts are already on Reiz, the app computes a fingerprint of each email address (a one-way encrypted version, SHA-256) and only sends these fingerprints to our servers. They compare them with those of Reiz accounts and reply with the matching accounts (first name, username, profile photo), without keeping these fingerprints. Numbers are only used to open Messages with a pre-written invitation: nothing is sent until you tap "Send".'] : []),
       ], p: [withContacts

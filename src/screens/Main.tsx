@@ -51,6 +51,8 @@ import { t, unitLabel, dirIcon, isRTL } from '../i18n';
 import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
 import { loadCircleWeek, type CircleWeek } from '../lib/circleWeek';
 import { CircleWeekPill, CircleWeekBoard } from '../components/CircleWeek';
+import { ChallengeCard, ChallengeBoard } from '../components/PromoChallenge';
+import { loadChallenge, type Challenge } from '../lib/challenge';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { healMyBlurhashes } from '../lib/blurhash';
 import { InviteCircleCard } from '../components/InviteCircleCard';
@@ -209,10 +211,16 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   const [showActivity, setShowActivity] = useState(false);
   // La semaine du cercle (FEATURES.circleWeek) : son tableau s'ouvre par-dessus le fil, comme l'Activité.
   const [showWeekBoard, setShowWeekBoard] = useState(false);
+  // Le défi des promos (FEATURES.promoChallenge, 11/12/2026) : sa carte en haut du fil, son classement par-dessus.
+  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [showChallenge, setShowChallenge] = useState(false);
+  // Notification du défi (dimanche 19 h, data.type « promo_challenge ») touchée : l'heure de l'appui. Le classement
+  // s'ouvre dès que le défi est relu (comme le bilan du cercle avec weekAsk).
+  const [challengeAsk, setChallengeAsk] = useState(0);
   // Navigation fluide : le fil reste monté sous les autres onglets, sous l'Activité et sous un profil. Il n'est
   // « à l'écran » que si rien ne le recouvre : c'est ce qui autorise ses vidéos et ses animations à tourner.
   // Interrupteur éteint : toujours vrai (le fil n'existe que quand on le regarde).
-  const feedFocused = !layered || (tab === 'feed' && !profileOpen && !showActivity && !showWeekBoard);
+  const feedFocused = !layered || (tab === 'feed' && !profileOpen && !showActivity && !showWeekBoard && !showChallenge);
   // Chaque retour sur le fil : ses cartes du haut se relisent en douce (avant, elles étaient reconstruites).
   const [feedFocusKey, setFeedFocusKey] = useState(0);
   const feedWasFocused = useRef(true);
@@ -260,6 +268,22 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(d); }).catch(() => {});
     return () => { alive = false; };
   }, [weekOn, userId, winsKey, feedFocusKey, week?.done, weekAsk]);
+  // Le défi : relu à chaque retour sur le fil, au « tirer pour actualiser » et quand ma semaine avance (je viens de
+  // poster). Rien pour qui n'est dans aucun groupe d'un défi : la carte n'existe pas.
+  useEffect(() => {
+    if (!FEATURES.promoChallenge || !userId) return;
+    let alive = true;
+    loadChallenge().then(d => { if (alive) setChallenge(d); }).catch(() => {});
+    return () => { alive = false; };
+  }, [userId, winsKey, feedFocusKey, week?.done, challengeAsk]);
+  useEffect(() => {
+    if (!challengeAsk || !challenge) return;
+    setChallengeAsk(0);
+    // Défi arrivé trop tard (réseau lent), ou parti ailleurs entre-temps : on n'ouvre rien par surprise.
+    if (Date.now() - challengeAsk > 15000 || tab !== 'feed' || showActivity || profileOpen || showWeekBoard || showChallenge) return;
+    track('promo_challenge_open', { from: 'push', state: challenge.state, week: challenge.week }, 'feed');
+    setShowChallenge(true);
+  }, [challengeAsk, challenge]);
   useEffect(() => {
     if (!weekAsk || !weekPill || !circleWeek) return;
     setWeekAsk(0);
@@ -712,6 +736,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     // sinon l'Activité s'ouvrait cachée dessous.
     if (navIntent === 'circle_week') setWeekAsk(Date.now());
     else { setWeekAsk(0); setShowWeekBoard(false); }
+    // Défi des promos : pareil, le fil puis le classement.
+    if (navIntent === 'promo_challenge') setChallengeAsk(Date.now());
+    else { setChallengeAsk(0); setShowChallenge(false); }
     // Objectif atteint puis « Nouvel objectif » : l'onglet des objectifs, création ouverte.
     // Notification « fixe ton premier objectif » : sans objectif, c'est le parcours de l'accueil qui s'ouvre.
     if (navIntent === 'new_objective') { setTab('objectives'); openCreate(); onNavIntentHandled?.(); return; }
@@ -735,6 +762,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               {/* Navigation fluide : la carte reste montée, elle se relit dès que le nombre de demandes change ailleurs
                   (acceptée dans l'onglet Amis, par exemple). */}
               <PendingRequestsCard userId={userId} from="feed" reloadKey={layered ? pendingCount : undefined} onChanged={() => { fetchPendingCount(); fetchFriendCount(); setRelationTick(k => k + 1); }} onSeeAll={() => setTab('friends')} />
+              {/* Le défi des promos : le rendez-vous de la semaine, pour les seuls membres d'un groupe inscrit. */}
+              {!!challenge && <ChallengeCard data={challenge} onOpen={() => setShowChallenge(true)} />}
               {/* 1.3 : moins de 3 amis, l'invitation passe devant (elle disparaît à 3). */}
               {/* 1.4 : aucun ami, le fil n'est jamais vide : ta semaine et l'invitation en un geste. */}
               {friendCount === 0 && (
@@ -770,7 +799,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               />
               </>
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  ), [userId, duelKey, winsKey, loadingObj, objectives.length, friendCount, onPost, week, soloObjective, headSnap, feedFocusKey, layered ? pendingCount : 0]);
+  ), [userId, duelKey, winsKey, loadingObj, objectives.length, friendCount, onPost, week, soloObjective, headSnap, feedFocusKey, layered ? pendingCount : 0, challenge]);
 
   // Le bas du fil (fin de liste et fil de découverte) : même règle que l'en-tête. Avant le 30/11/2026, ses cartes
   // (jusqu'à 20 séances floutées) se redessinaient à chaque carte qui entrait ou sortait de l'écran.
@@ -802,7 +831,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   seenTabs.add(tab);
   const tabMounted = (name: string) => (layered ? seenTabs.has(name) : tab === name);
   // Un onglet est « actif » s'il est à l'écran et que rien ne le recouvre (ni profil, ni Activité).
-  const tabActive = (name: string) => tab === name && !profileOpen && !showActivity && !showWeekBoard;
+  const tabActive = (name: string) => tab === name && !profileOpen && !showActivity && !showWeekBoard && !showChallenge;
   // L'activité s'ouvre PAR-DESSUS la page où tu es (le fil, les objectifs, les amis...) : le verre floute cette
   // page au lieu de la remplacer par un fond à part. Elle reste montée dessous, tu la retrouves intacte en fermant.
   const activityLayer = showActivity ? (
@@ -1119,6 +1148,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       {activityLayer}
       {weekOn && showWeekBoard && !!circleWeek && (
         <CircleWeekBoard data={circleWeek} me={{ name: myName, avatar: myAvatar }} onClose={() => setShowWeekBoard(false)} onOpenProfile={openProfile} onPost={() => { setShowWeekBoard(false); onPost({ from: 'circle_week' }); }} />
+      )}
+      {showChallenge && !!challenge && (
+        <ChallengeBoard data={challenge} onClose={() => setShowChallenge(false)} onPost={() => { setShowChallenge(false); onPost({ from: 'promo_challenge' }); }} />
       )}
       {/* Navigation fluide : les profils en calque, par-dessus tout le reste (Activité comprise). Toute la pile reste
           montée : en revenant du profil d'un ami d'ami, on retrouve le premier profil là où on l'avait laissé. */}

@@ -211,6 +211,20 @@ export const FEATURES = {
    *  Maquette : design/semaine-du-cercle. Code : lib/circleWeek.ts, components/CircleWeek.tsx, Main.tsx (l'en-tête).
    *  Dans le code, toujours passer par `circleWeekOn(pseudo)`, jamais par cette ligne. */
   circleWeek: false,
+
+  // ---- Lien de groupe (11/12/2026, enquête « pourquoi personne ne s'ajoute »). À `false` : l'app d'avant, telle quelle.
+  /** Un groupe qui se connaît déjà (BDS, promo, club) entre d'un coup : qui touche le lien du groupe devient ami avec
+   *  tous ses membres (phase 52, côté serveur : marche même avec l'app d'avant, sans message). Ici, seulement ce qu'on
+   *  voit : une fenêtre « Tu as rejoint BDS ENSEA » pour qui a déjà l'app (ou « complet », « fermé »), et dans
+   *  l'accueil d'un nouvel inscrit « Tu as rejoint BDS ENSEA. Tu es ami avec ses 23 autres membres. » au lieu de
+   *  « Tu es déjà ami avec BDS ENSEA, qui t'a invité. ». L'accueil, comme toujours, n'atteint les nouveaux inscrits
+   *  qu'avec un nouveau build. Code : lib/invites.ts (groupNotice, recentInvite), App.tsx, QuickStart.tsx. */
+  groupLinks: true,
+  // ---- Défi des promos (11/12/2026, demande de Yllan : « il faut le rendez-vous »). À `false` : rien ne s'affiche.
+  /** Pour les seuls membres d'un groupe inscrit à un défi (phase 53) : une carte en haut du fil (« Ta promo est 2e.
+   *  Encore 3 séances pour passer devant ENSEA 2A. ») et le classement des promos, semaine par semaine et au général.
+   *  Pour tous les autres, dont Yllan et ses amis, rien ne change. Code : lib/challenge.ts, components/PromoChallenge.tsx. */
+  promoChallenge: true,
 } as const;
 
 /** Les comptes qui essaient la semaine du cercle tant que l'interrupteur est éteint (03/12/2026 : Yllan seul). */
