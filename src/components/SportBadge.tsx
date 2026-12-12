@@ -8,6 +8,9 @@ import { t } from '../i18n';
 
 export const sportName = (id?: string | null) => SPORTS.find(s => s.id === id)?.name ?? null;
 
+// 11/12/2026 (Yllan) : la petite photo du sport (Unsplash) n'est plus montrée, le mot suffit. true = elle revient.
+const SPORT_PHOTO = false;
+
 export function SportBadge({ sport, editable, onChange }: { sport?: string | null; editable?: boolean; onChange?: (id: string | null) => void }) {
   const sp = SPORTS.find(s => s.id === sport);
   if (!sp && !editable) return null;
@@ -23,8 +26,8 @@ export function SportBadge({ sport, editable, onChange }: { sport?: string | nul
 
   return (
     <TouchableOpacity onPress={editable ? choose : undefined} disabled={!editable} activeOpacity={0.8} accessibilityRole={editable ? 'button' : undefined} accessibilityLabel={sp ? t(editable ? 'sportBadge.a11yEdit' : 'sportBadge.a11y', { name: sp.name }) : t('sportBadge.add')}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, height: 32, borderRadius: 16, paddingLeft: sp ? 4 : 14, paddingRight: 14, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>
-      {sp && <Image source={sp.photo} style={{ width: 24, height: 24, borderRadius: 12 }} />}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 10, height: 32, borderRadius: 16, paddingLeft: sp && SPORT_PHOTO ? 4 : 14, paddingRight: 14, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}>
+      {sp && SPORT_PHOTO && <Image source={sp.photo} style={{ width: 24, height: 24, borderRadius: 12 }} />}
       <Text style={{ color: '#fff', fontSize: 13, fontFamily: F.bold }}>{sp && sp.id !== 'autre' ? sp.name : sp ? t('sportBadge.other') : t('sportBadge.yourSport')}</Text>
     </TouchableOpacity>
   );
