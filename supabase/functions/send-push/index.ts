@@ -198,6 +198,50 @@ async function circlePostedToday(recipientId: string, actorId: string | null, ac
   return list.length ? list : null;
 }
 
+/**
+ * Le rendez-vous (phase 55, 11/12/2026). Yllan : la notification « Et toi ? » partait à l'heure de l'AMI (sa mère le
+ * midi, lui le soir), et chaque nouveau post d'ami la relançait. Maintenant, pour celui qui reçoit :
+ *   jour de séance, avant son rendez-vous (notify-moment pas encore parti) : silence. Le post est gardé dans
+ *     l'Activité et le rendez-vous dira « Léa et Tom ont déjà posté ».
+ *   après son rendez-vous, s'il n'a pas posté : le PREMIER post d'ami sonne (« Hugo vient de poster. Et toi ? »), les
+ *     suivants mettent la carte à jour sans son et sans relancer son compte à rebours.
+ *   il a posté, jour sans séance, semaine faite : la simple nouvelle « Léa a posté », comme avant.
+ * false = la règle d'avant (« Léa a posté aujourd'hui. Et toi ? » à chaque post), code intact (circlePostedToday).
+ */
+const RENDEZ_VOUS = true;
+
+type RdvState = { mode: 'plain' } | { mode: 'hold' } | { mode: 'after'; first: boolean; names: string[] };
+
+/** Où en est celui qui reçoit par rapport à son rendez-vous du jour (voir RENDEZ_VOUS). */
+async function rdvState(recipientId: string, notificationId: string, actorId: string | null, actorName: string,
+  clock: { midnightISO: string; day: string }): Promise<RdvState> {
+  const { data: moment, error: momentError } = await supabase.from('moments').select('sent_at, skipped')
+    .eq('user_id', recipientId).eq('day', clock.day).limit(1).maybeSingle();
+  if (momentError || !moment || (moment as any).skipped === 'week_done') return { mode: 'plain' };
+  const { count: mine, error } = await supabase.from('updates').select('id', { count: 'exact', head: true })
+    .eq('user_id', recipientId).gte('created_at', clock.midnightISO);
+  if (error || (mine || 0) > 0) return { mode: 'plain' };
+  const sentAt = (moment as any).sent_at as string | null;
+  if (!sentAt) return { mode: 'hold' };
+  const { count: rang } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
+    .eq('recipient_id', recipientId).eq('type', 'friend_post').neq('id', notificationId).gte('pushed_at', sentAt);
+  const names = await friendsPostedToday(recipientId, actorId, actorName, clock);
+  return { mode: 'after', first: (rang || 0) === 0, names: names.length ? names : [actorName] };
+}
+
+/** Les prénoms des amis qui ont posté aujourd'hui, celui qui vient de poster en premier. */
+async function friendsPostedToday(recipientId: string, actorId: string | null, actorName: string, clock: { midnightISO: string }): Promise<string[]> {
+  const { data: rows } = await supabase.from('notifications').select('actor_id, created_at')
+    .eq('recipient_id', recipientId).eq('type', 'friend_post').gte('created_at', clock.midnightISO)
+    .order('created_at', { ascending: false }).limit(50);
+  const others = [...new Set(((rows || []) as { actor_id: string | null }[]).map(r => r.actor_id).filter(id => id && id !== actorId))] as string[];
+  const { data: people } = others.length
+    ? await supabase.from('users').select('id, full_name').in('id', others)
+    : { data: [] as { id: string; full_name: string }[] };
+  const first = (full?: string | null) => (full || '').trim().split(/\s+/)[0] || '';
+  return [first(actorName) || actorName, ...others.map(id => first((people || []).find((p: any) => p.id === id)?.full_name))].filter(Boolean);
+}
+
 /** Marque d'une carte « semaine » dans live_activity_runs.author_name (la même que notify-moment). */
 const WEEK_CARD = '#semaine';
 /** Durée de la carte « ton cercle a posté ». */
@@ -212,7 +256,7 @@ const CIRCLE_CARD_MS = 15 * 60 * 1000;
  *   aucune carte : on en lance une avec le jeton « push-to-start » (live_activity_tokens)
  * Rend 'start' ou 'update' si Apple a accepté, null sinon.
  */
-async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO: string }, alertTitle: string, alertBody: string, cardTitle: string): Promise<'start' | 'update' | null> {
+async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO: string }, alertTitle: string, alertBody: string, cardTitle: string, quiet = false): Promise<'start' | 'update' | null> {
   try {
     const midnight = new Date(clock.midnightISO).getTime() + 24 * 3600 * 1000;
     let deadline = Math.min(Date.now() + CIRCLE_CARD_MS, midnight);
@@ -232,13 +276,15 @@ async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO:
     if (running) {
       const r = running as { update_id: string; update_token: string | null; deadline: string };
       if (!r.update_token) return null;
-      deadline = Math.max(deadline, new Date(r.deadline).getTime());
+      // Discret (phase 55) : le compte à rebours ne repart pas, et rien ne sonne.
+      deadline = quiet ? new Date(r.deadline).getTime() : Math.max(deadline, new Date(r.deadline).getTime());
       const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
-      const res = await apns(r.update_token, { timestamp: Math.floor(Date.now() / 1000), event: 'update', 'stale-date': Math.floor(deadline / 1000), 'content-state': contentState, alert });
+      const res = await apns(r.update_token, { timestamp: Math.floor(Date.now() / 1000), event: 'update', 'stale-date': Math.floor(deadline / 1000), 'content-state': contentState, ...(quiet ? {} : { alert }) });
       if (!res.ok) { console.error('carte cercle, mise à jour refusée', (await res.json().catch(() => ({})))?.reason || res.status); return null; }
       await supabase.from('live_activity_runs').update({ content: contentState, deadline: new Date(deadline).toISOString() }).eq('update_id', r.update_id).eq('user_id', recipientId);
       return 'update';
     }
+    if (quiet) return null; // discret : jamais de nouvelle carte
     const contentState = { title: cardTitle, subtitle: t.circleCardSubtitle, timerEndDateInMilliseconds: deadline, imageName: 'reiz_logo', dynamicIslandImageName: 'reiz_logo' };
     const { data: tok } = await supabase.from('live_activity_tokens').select('token').eq('user_id', recipientId).maybeSingle();
     if (!tok?.token) return null;
@@ -337,6 +383,17 @@ Deno.serve(async (req) => {
   const clock = localClock((recipientRes.data as any)?.timezone);
   if ((n.type !== 'duo_tag' || duoAnswered) && (clock.minutes >= QUIET_FROM || clock.minutes < QUIET_TO)) return new Response('quiet');
   let morePosts = 0;
+  // Le rendez-vous de celui qui reçoit (phase 55) : gardé pour lui, premier après lui, ou simple nouvelle.
+  const rdv: RdvState | null = RENDEZ_VOUS && n.type === 'friend_post'
+    ? await rdvState(n.recipient_id, n.id, n.actor_id, (actorRes.data as any)?.full_name || '', clock)
+    : null;
+  if (rdv?.mode === 'hold') return new Response('held for rendez-vous');
+  if (rdv?.mode === 'after' && !rdv.first) {
+    // Déjà prévenu depuis son rendez-vous : la carte se met à jour sans son, la notification reste dans l'Activité.
+    const lang0 = asLang((recipientRes.data as any)?.language);
+    const card = await circleCard(lang0, n.recipient_id, clock, '', '', fill(rdv.names.length > 1 ? T[lang0].circleCardTitle : T[lang0].circleCardTitleOne, { names: nameList(lang0, rdv.names) }), true);
+    return new Response(`after rendez-vous, quiet${card ? ' card update' : ''}`);
+  }
   if (n.type === 'friend_post') {
     // Regroupement : on compare au dernier post d'ami qui a VRAIMENT sonné (notifications.pushed_at, phase 44).
     // Avant, toute ligne friend_post des 45 dernières minutes comptait, sonnée ou non : la fenêtre glissait de post
@@ -359,7 +416,8 @@ Deno.serve(async (req) => {
       .gte('created_at', new Date(new Date(n.created_at).getTime() - 3 * 3600 * 1000).toISOString());
     morePosts = waiting || 0;
   }
-  if (CAPPED_TYPES.includes(n.type)) {
+  // Le premier post d'ami après le rendez-vous sonne même si le plafond du jour est atteint (une fois par jour au plus).
+  if (CAPPED_TYPES.includes(n.type) && rdv?.mode !== 'after') {
     // Les lignes du jour (sonnées ou non) : le plafond est donc atteint un peu plus tôt, jamais plus tard.
     const { count: today } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
       .eq('recipient_id', n.recipient_id).neq('type', 'new_objective').lt('created_at', n.created_at).gte('created_at', clock.midnightISO);
@@ -449,6 +507,15 @@ Deno.serve(async (req) => {
       if (morePosts > 0) body = `${body} ${morePosts === 1 ? t.friendPostMoreOne : fill(t.friendPostMore, { n: morePosts })}`;
       // 07/12/2026 (Yllan) : celui qui n'a pas encore posté un jour où sa séance est attendue reçoit, à la place,
       // « Léa et Tom ont posté aujourd'hui. Et toi ? ». Pas de notification en plus : c'est la même, mieux tournée.
+      if (rdv) {
+        // Phase 55 : seulement le premier post d'ami après son rendez-vous (les autres cas sont réglés plus haut).
+        if (rdv.mode === 'after') {
+          circle = rdv.names;
+          title = fill(t.circleAfterTitle, { name: rdv.names[0] });
+          body = t.circleAfterBody;
+        }
+        break;
+      }
       circle = await circlePostedToday(n.recipient_id, n.actor_id, name, clock);
       if (circle) {
         title = fill(circle.length > 1 ? t.circlePosted : t.circlePostedOne, { names: nameList(lang, circle) });

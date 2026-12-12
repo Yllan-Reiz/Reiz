@@ -53,6 +53,8 @@ type Texts = {
   friendPostMoreOne: string; friendPostMore: string;
   circlePostedOne: string; circlePosted: string; circlePostedBody: string;
   circleCardTitleOne: string; circleCardTitle: string; circleCardSubtitle: string;
+  /** Rendez-vous (phase 55, 11/12/2026) : un ami poste après ton heure (une seule fois), arrivée à la salle. */
+  circleAfterTitle: string; circleAfterBody: string; rdvGymTitle: string; rdvGymBody: string;
   // « Il ne manque que toi » (notify-week-bilan, mode last, 07/12/2026)
   lastOneTitle: string; lastOneBodyOne: string; lastOneBody: string;
   duoTagTitle: string; duoTagBodyObj: string; duoTagBody: string;
@@ -114,6 +116,7 @@ export const T: Record<Lang, Texts> = {
     friendPostMoreOne: 'Et 1 autre post de ton cercle.', friendPostMore: 'Et {n} autres posts de ton cercle.',
     circlePostedOne: "{names} a posté aujourd'hui", circlePosted: "{names} ont posté aujourd'hui", circlePostedBody: 'Et toi ? Poste ta séance du jour.',
     circleCardTitleOne: '{names} a posté', circleCardTitle: '{names} ont posté', circleCardSubtitle: 'Et toi ? À ton tour',
+    circleAfterTitle: '{name} vient de poster', circleAfterBody: 'Et toi ?', rdvGymTitle: 'Tu es à la salle', rdvGymBody: 'Ta photo du jour ?',
     lastOneTitle: 'Il ne manque que toi', lastOneBodyOne: 'Tes {n} amis ont validé leur semaine. Une séance et ton cercle est au complet.', lastOneBody: 'Tes {n} amis ont validé leur semaine. Encore {left} séances et ton cercle est au complet.',
     duoTagTitle: "{name} t'a identifié dans sa séance 🤝", duoTagBodyObj: "{obj}. Poste la tienne dans l'heure pour valider le duo.", duoTagBody: "Poste la tienne dans l'heure pour valider le duo.",
     duoDoneTitle: "🤝 Duo validé avec {name}", duoDoneBody: "Vous avez posté tous les deux. Bien joué.",
@@ -206,6 +209,7 @@ export const T: Record<Lang, Texts> = {
     friendPostMoreOne: 'Plus 1 more post from your circle.', friendPostMore: 'Plus {n} more posts from your circle.',
     circlePostedOne: '{names} posted today', circlePosted: '{names} posted today', circlePostedBody: "What about you? Post today's session.",
     circleCardTitleOne: '{names} posted', circleCardTitle: '{names} posted', circleCardSubtitle: 'Your turn to post',
+    circleAfterTitle: '{name} just posted', circleAfterBody: 'What about you?', rdvGymTitle: "You're at the gym", rdvGymBody: "Today's photo?",
     lastOneTitle: "You're the only one left", lastOneBodyOne: 'Your {n} friends have completed their week. One session and your circle is complete.', lastOneBody: 'Your {n} friends have completed their week. {left} more sessions and your circle is complete.',
     duoTagTitle: '{name} tagged you in their session 🤝', duoTagBodyObj: '{obj}. Post yours within the hour to confirm the duo.', duoTagBody: 'Post yours within the hour to confirm the duo.',
     duoDoneTitle: "🤝 Duo confirmed with {name}", duoDoneBody: "You both posted. Nice work.",
@@ -298,6 +302,7 @@ export const T: Record<Lang, Texts> = {
     friendPostMoreOne: 'Y 1 publicación más de tu círculo.', friendPostMore: 'Y {n} publicaciones más de tu círculo.',
     circlePostedOne: '{names} ha publicado hoy', circlePosted: '{names} han publicado hoy', circlePostedBody: '¿Y tú? Publica tu sesión de hoy.',
     circleCardTitleOne: '{names} ha publicado', circleCardTitle: '{names} han publicado', circleCardSubtitle: '¿Y tú? Te toca',
+    circleAfterTitle: '{name} acaba de publicar', circleAfterBody: '¿Y tú?', rdvGymTitle: 'Estás en el gimnasio', rdvGymBody: '¿Tu foto del día?',
     lastOneTitle: 'Solo faltas tú', lastOneBodyOne: 'Tus {n} amigos han completado su semana. Una sesión y tu círculo está completo.', lastOneBody: 'Tus {n} amigos han completado su semana. {left} sesiones más y tu círculo está completo.',
     duoTagTitle: '{name} te ha etiquetado en su sesión 🤝', duoTagBodyObj: '{obj}. Publica la tuya antes de una hora para confirmar el dúo.', duoTagBody: 'Publica la tuya antes de una hora para confirmar el dúo.',
     duoDoneTitle: "🤝 Dúo confirmado con {name}", duoDoneBody: "Habéis publicado los dos. Bien hecho.",
@@ -390,6 +395,7 @@ export const T: Record<Lang, Texts> = {
     friendPostMoreOne: 'ועוד פוסט אחד מהמעגל שלך.', friendPostMore: 'ועוד {n} פוסטים מהמעגל שלך.',
     circlePostedOne: '{names} פרסם/ה היום', circlePosted: '{names} פרסמו היום', circlePostedBody: 'ומה איתך? פרסמו את האימון של היום.',
     circleCardTitleOne: '{names} פרסם/ה', circleCardTitle: '{names} פרסמו', circleCardSubtitle: 'ומה איתך? תורך לפרסם',
+    circleAfterTitle: '{name} פרסם/ה עכשיו', circleAfterBody: 'ומה איתך?', rdvGymTitle: 'את/ה בחדר הכושר', rdvGymBody: 'התמונה של היום?',
     lastOneTitle: 'רק אתם חסרים', lastOneBodyOne: '{n} החברים שלכם עמדו בשבוע. אימון אחד והמעגל שלכם מלא.', lastOneBody: '{n} החברים שלכם עמדו בשבוע. עוד {left} אימונים והמעגל שלכם מלא.',
     duoTagTitle: '{name} תייג/ה אותך באימון 🤝', duoTagBodyObj: '{obj}. פרסמו את שלכם תוך שעה כדי לאשר את הזוג.', duoTagBody: 'פרסמו את שלכם תוך שעה כדי לאשר את הזוג.',
     duoDoneTitle: "🤝 הזוג עם {name} אושר", duoDoneBody: "שניכם פרסמתם. כל הכבוד.",

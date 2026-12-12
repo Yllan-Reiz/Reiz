@@ -225,6 +225,18 @@ export const FEATURES = {
    *  Encore 3 séances pour passer devant ENSEA 2A. ») et le classement des promos, semaine par semaine et au général.
    *  Pour tous les autres, dont Yllan et ses amis, rien ne change. Code : lib/challenge.ts, components/PromoChallenge.tsx. */
   promoChallenge: true,
+
+  // ---- Le rendez-vous (11/12/2026, demande de Yllan : « il faut donner un point de rendez-vous à chacun »). Le gros du
+  // travail est sur le serveur (phase 55 : notify-moment apprend l'heure et les jours, send-push garde les posts d'amis
+  // jusqu'au rendez-vous). Ici, seulement ce qu'on voit. Tant que la phase 55 n'est pas appliquée, rien ne s'affiche.
+  /** 1. la petite carte du fil « Tu t'entraînes plutôt… » (le matin, le midi, le soir), pour ceux dont les heures
+   *     bougent trop, une fois ; 2. la ligne « Ton rendez-vous » dans Réglages, partie Entraînement.
+   *  Code : lib/rendezVous.ts, components/RendezVous.tsx. À `false` : ni carte ni ligne. */
+  rendezVous: true,
+  /** La salle retenue (iPhone) : après un post, « Tu es à ta salle là ? » ; à l'arrivée, le téléphone prévient le
+   *  serveur (sans la position) et le rendez-vous part 15 minutes après. Le code natif est déjà dans le build (la même
+   *  détection que « Je suis à la salle », rangée le 05/11). ANDROID : rien, le rendez-vous appris seulement. */
+  rendezVousGym: Platform.OS === 'ios',
 } as const;
 
 /** Les comptes qui essaient la semaine du cercle tant que l'interrupteur est éteint (03/12/2026 : Yllan seul). */

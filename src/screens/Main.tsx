@@ -52,6 +52,7 @@ import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
 import { loadCircleWeek, type CircleWeek } from '../lib/circleWeek';
 import { CircleWeekPill, CircleWeekBoard } from '../components/CircleWeek';
 import { ChallengeCard, ChallengeBoard } from '../components/PromoChallenge';
+import { RdvSlotCard, GymAskCard } from '../components/RendezVous';
 import { loadChallenge, type Challenge } from '../lib/challenge';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { healMyBlurhashes } from '../lib/blurhash';
@@ -764,6 +765,10 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               <PendingRequestsCard userId={userId} from="feed" reloadKey={layered ? pendingCount : undefined} onChanged={() => { fetchPendingCount(); fetchFriendCount(); setRelationTick(k => k + 1); }} onSeeAll={() => setTab('friends')} />
               {/* Le défi des promos : le rendez-vous de la semaine, pour les seuls membres d'un groupe inscrit. */}
               {!!challenge && <ChallengeCard data={challenge} onOpen={() => setShowChallenge(true)} />}
+              {/* Le rendez-vous (phase 55) : « Tu es à ta salle là ? » juste après un post (iPhone), et une fois
+                  « Tu t'entraînes plutôt… » pour ceux dont les heures bougent trop. Rien tant que la base n'est pas prête. */}
+              {FEATURES.rendezVous && !!userId && <GymAskCard userId={userId} reloadKey={winsKey + feedFocusKey} />}
+              {FEATURES.rendezVous && <RdvSlotCard reloadKey={feedFocusKey} />}
               {/* 1.3 : moins de 3 amis, l'invitation passe devant (elle disparaît à 3). */}
               {/* 1.4 : aucun ami, le fil n'est jamais vide : ta semaine et l'invitation en un geste. */}
               {friendCount === 0 && (

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reiz",
     "slug": "reiz",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -21,7 +21,7 @@
           "en",
           "es"
         ],
-        "NSLocationAlwaysUsageDescription": "Reiz utilise ta position uniquement pour détecter ton arrivée à un lieu d'entraînement que tu as choisi (ta salle, ton stade) et prévenir ton cercle proche. Tes coordonnées restent sur ton téléphone et ne sont jamais envoyées."
+        "NSLocationAlwaysUsageDescription": "Reiz utilise ta position uniquement pour savoir quand tu arrives à un lieu d'entraînement que tu as choisi (ta salle, ton stade) : pour te faire signe à ce moment-là et, si tu l'as activé, prévenir ton cercle proche. Tes coordonnées restent sur ton téléphone et ne sont jamais envoyées."
       },
       "usesAppleSignIn": true
     },
@@ -80,7 +80,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Reiz utilise ta position uniquement pour détecter ton arrivée à un lieu d'entraînement que tu as choisi (ta salle, ton stade) et prévenir ton cercle proche. Tes coordonnées restent sur ton téléphone et ne sont jamais envoyées.",
+          "locationAlwaysAndWhenInUsePermission": "Reiz utilise ta position uniquement pour savoir quand tu arrives à un lieu d'entraînement que tu as choisi (ta salle, ton stade) : pour te faire signe à ce moment-là et, si tu l'as activé, prévenir ton cercle proche. Tes coordonnées restent sur ton téléphone et ne sont jamais envoyées.",
           "locationWhenInUsePermission": "Reiz lit ta position quand tu enregistres un lieu d'entraînement (ta salle, ton stade). Elle reste sur ton téléphone.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,

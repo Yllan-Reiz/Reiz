@@ -18,6 +18,7 @@ import { resetInviteLink } from './src/lib/invites';
 import { setMe } from './src/lib/me';
 import { authBusy } from './src/lib/authBusy';
 import { stopAllPresence, pauseAutoPresence } from './src/lib/presence'; // importe aussi la tâche de détection d'arrivée
+import { syncGym, forgetGym } from './src/lib/rendezVous'; // importe aussi la tâche de la salle retenue (phase 55)
 import { captureInviteFromUrl, consumePendingInvite, inviteNotice } from './src/lib/invites';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { Splash } from './src/screens/Splash';
@@ -115,6 +116,7 @@ function AppInner() {
     // Cartes rangées (FEATURES) : on retire le jeton du serveur pour qu'aucune carte ne soit plus lancée.
     if (FEATURES.duoLockScreenCards || FEATURES.weekGauge) registerLiveActivityToken(); else forgetLiveActivityToken().catch(() => {});
     if (!FEATURES.autoPresence) pauseAutoPresence();
+    syncGym(); // la salle retenue : surveillance relancée si besoin (iPhone, rendez-vous)
     saveLanguage(user.id);
     if (await welcomePending(user)) return;
     registerForPushNotifications(user.id);
@@ -226,6 +228,7 @@ function AppInner() {
         registeredUserId.current = null;
         userCreatedAt.current = null;
         stopAllPresence(); // plus de détection d'arrivée pour un compte déconnecté
+        forgetGym(); // ni de salle retenue (le compte suivant ne doit pas recevoir son rendez-vous)
         cacheClearAll(); resetSignedCache(); resetUserCards(); resetCloseCircle(); // rien de ce compte ne reste affiché pour le suivant
         // Audit du 30/11/2026 : ces quatre mémoires-là restaient. Le compte suivant, sans photo de profil, voyait la
         // photo du précédent s'envoler sur ses propres réactions.

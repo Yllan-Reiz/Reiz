@@ -18,8 +18,10 @@ import { F } from '../styles';
 import { FEATURES } from '../lib/features';
 import { LANGS, lang, chosenLang, deviceLang, setLanguage, type Lang, t, dirIcon } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
+import { RendezVousPanel, useRdv } from '../components/RendezVous';
+import { rowValue } from '../lib/rendezVous';
 
-type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions';
+type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions' | 'rdv';
 
 // Page Réglages, organisée comme sur Instagram : Compte, Confidentialité, Notifications,
 // Légal, Aide, puis les actions sensibles tout en bas.
@@ -39,6 +41,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   // Il n'apparaissait que dans les versions qui ont la fonction des contacts, sous le nom « Me proposer à mes contacts ».
   const showDiscoverable = FEATURES.discoverableForAll || contactsAvailable();
   const [view, setView] = useState<View_>('root');
+  const [rdv, reloadRdv] = useRdv(visible);
   const [doc, setDoc] = useState<LegalDoc | null>(null);
   const [welcome, setWelcome] = useState(false);
   // Aperçu de l'écran « Objectif atteint », dans les builds de développement seulement.
@@ -137,7 +140,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   }, [visible]);
 
   const back = () => { if (view === 'root') onClose(); else setView('root'); };
-  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title') };
+  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title'), rdv: t('rendezVous.row') };
 
   const exportData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -193,6 +196,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
             <Text style={st.hint}>{discoverable !== null ? t(FEATURES.discoverableForAll ? 'settings.discoverableAllHint' : 'settings.discoverableHint') + ' ' : ''}{inDiscover !== null ? t('settings.inDiscoverHint') + ' ' : ''}{t('settings.visibilityHint')}</Text>
 
             <Section title={t('settings.secTraining')}>
+              {/* Le rendez-vous (phase 55) : la ligne n'apparaît qu'une fois la base prête. */}
+              {FEATURES.rendezVous && rdv?.ready && <Row icon="time-outline" label={t('rendezVous.row')} value={rowValue(rdv.profile)} onPress={() => setView('rdv')} />}
               <Row icon="location-outline" label={t('presencePanel.title')} onPress={() => setView('presence')} last />
             </Section>
 
@@ -226,6 +231,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
 
         {view === 'password' && <PasswordForm onDone={() => setView('root')} />}
         {view === 'presence' && <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}><PresencePanel /></ScrollView>}
+        {view === 'rdv' && <ScrollView showsVerticalScrollIndicator={false}><RendezVousPanel state={rdv} onChanged={reloadRdv} /></ScrollView>}
         {view === 'blocked' && <BlockedList />}
         {view === 'language' && <LanguagePicker />}
         {view === 'reactions' && <QuickReactionsEditor />}

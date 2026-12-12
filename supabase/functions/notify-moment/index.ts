@@ -3,6 +3,17 @@ import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from '.
 import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, type PushMessage } from './push.ts';
 
 // Le moment Reiz (phase 29, 30/10/2026) : une notification par jour, qui s'adapte à chacun. Remplace le rappel de 19 h.
+//
+// LE RENDEZ-VOUS (phase 55, 11/12/2026, Yllan : « il faut donner un point de rendez-vous à chacun », sans rien à
+// remplir). Remplace le tirage au hasard (± 30 minutes) et le rappel de tous les jours :
+//   heure : 15 minutes avant l'heure habituelle de post, sans hasard. Habituelle = ses posts du même jour de la
+//     semaine s'ils tiennent dans 2 h 30, sinon ses 10 derniers posts s'ils tiennent dans 2 h 30 (sûr). Sinon le
+//     créneau qu'il a choisi (matin, midi, soir), sinon la médiane quand même (pas sûr : l'app lui pose la question).
+//     Moins de 3 posts : l'heure de son dernier post (comme Duolingo), 18 h 30 sans aucun post.
+//   jours : ceux de ses objectifs et ceux appris (inchangé). Jours inconnus : plus tous les jours, mais quand l'écart
+//     habituel entre deux séances est atteint (médiane de ses écarts, sinon 7 / séances par semaine), ou semaine en jeu.
+//   salle (iPhone, rdv_arrive) : arrivé à sa salle = rendez-vous 15 minutes après, « Tu es à la salle ».
+//   rdv_profile : ce que Reiz a compris, écrit une fois par jour, lu par l'app (Réglages, petite question du fil).
 //   jour d'entraînement (jours de ses objectifs) : vers son heure habituelle de post (médiane des 30 derniers jours,
 //     18 h sans historique), à 30 minutes près au hasard : « ⚡ Ta séance du jour »
 //   1.6 (29/11/2026) : les jours et l'heure sont appris de ses vrais posts (voir « Le rythme appris » plus bas)
@@ -47,11 +58,22 @@ const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SERVI
 
 const DAY = 24 * 60 * 60 * 1000;
 const DAY_CARD_MS = 15 * 60 * 1000; // durée de la carte du jour sur l'écran verrouillé
-const WINDOW_FROM = 9 * 60;
+// 11/12/2026 : dès 7 h (avant : 9 h), le rendez-vous de ceux qui s'entraînent le matin.
+const WINDOW_FROM = 7 * 60;
 // 30/11/2026 (Yllan, séances vers 21 h 30) : jusqu'à 22 h. Avant : 20 h 50 au plus tard, 9 membres y étaient bloqués.
 const WINDOW_TO = 22 * 60;
-const DEFAULT_SESSION = 18 * 60;
-const JITTER = 30;
+/** Sans aucun post : rendez-vous à 18 h 30 (l'heure habituelle supposée est 18 h 45, RDV_LEAD avant). */
+const DEFAULT_SESSION = 18 * 60 + 45;
+/** Le rendez-vous tombe 15 minutes avant l'heure habituelle de post. */
+const RDV_LEAD = 15;
+/** Des heures de post qui tiennent dans 2 h 30 : Reiz est sûr de l'heure. */
+const STABLE_SPREAD = 150;
+/** Le créneau choisi par la personne quand ses heures bougent trop : bornes et heure par défaut. */
+const SLOTS: Record<string, { from: number; to: number; at: number }> = {
+  morning: { from: 5 * 60, to: 11 * 60, at: 7 * 60 + 30 },
+  noon: { from: 11 * 60, to: 15 * 60, at: 12 * 60 + 15 },
+  evening: { from: 15 * 60, to: 23 * 60 + 59, at: 18 * 60 + 45 },
+};
 // Un envoi raté est réessayé à chaque passage pendant 30 minutes après l'heure prévue. Heure prévue au plus tard à
 // 22 h : le dernier essai tombe avant 22 h 30 (les heures calmes des notifications d'amis commencent à minuit depuis le 01/12).
 const RETRY_MS = 30 * 60 * 1000;
@@ -185,23 +207,23 @@ Deno.serve(async (req) => {
   if (expected && req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
   const dry = new URL(req.url).searchParams.get('dry') === '1';
   const now = new Date();
-  const since30 = now.getTime() - 30 * DAY;
   const since60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
 
   // Chaque table est lue en entier, par pages de 1000 (fetchAll). Une seule lecture en échec et on s'arrête là : avec
   // une table vide à la place des posts ou des objectifs, on relancerait ceux qui ont déjà posté.
-  let users: any[], objRows: any[], updRows: any[], momRows: any[], friendRows: any[], logRows: any[], duelRows: any[], cardRows: any[];
+  let users: any[], objRows: any[], updRows: any[], momRows: any[], friendRows: any[], logRows: any[], duelRows: any[], cardRows: any[], rdvRows: any[];
   try {
-    [users, objRows, updRows, momRows, friendRows, logRows, duelRows, cardRows] = await Promise.all([
+    [users, objRows, updRows, momRows, friendRows, logRows, duelRows, cardRows, rdvRows] = await Promise.all([
       fetchAll('users', (a, b) => supabase.from('users').select('id, full_name, push_token, language, timezone, notif_encouragement, created_at', { count: 'exact' }).order('id').range(a, b)),
       fetchAll('objectives', (a, b) => supabase.from('objectives').select('id, user_id, emoji, title, current_value, target_value, unit, is_completed, training_days, per_week, starts_at, deadline, completed_at', { count: 'exact' }).order('created_at').order('id').range(a, b)),
       fetchAll('updates', (a, b) => supabase.from('updates').select('user_id, created_at, moment, objectives(visibility)', { count: 'exact' }).gte('created_at', since60).order('created_at').order('id').range(a, b)),
-      fetchAll('moments', (a, b) => supabase.from('moments').select('user_id, day, kind, at, sent_at', { count: 'exact' }).gte('day', new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10)).order('day').order('user_id').range(a, b)),
+      fetchAll('moments', (a, b) => supabase.from('moments').select('user_id, day, kind, at, sent_at, arrived_at', { count: 'exact' }).gte('day', new Date(now.getTime() - 2 * DAY).toISOString().slice(0, 10)).order('day').order('user_id').range(a, b)),
       fetchAll('friendships', (a, b) => supabase.from('friendships').select('requester_id, receiver_id', { count: 'exact' }).eq('status', 'accepted').order('id').range(a, b)),
       fetchAll('encouragement_log', (a, b) => supabase.from('encouragement_log').select('user_id, ref', { count: 'exact' }).gte('sent_at', since14).order('id').range(a, b)),
       fetchAll('duo_challenges', (a, b) => supabase.from('duo_challenges').select('challenger_id, opponent_id, starts_at, ends_at', { count: 'exact' }).eq('status', 'active').order('id').range(a, b)),
       fetchAll('live_activity_tokens', (a, b) => supabase.from('live_activity_tokens').select('user_id, token', { count: 'exact' }).order('user_id').range(a, b)),
+      fetchAll('rdv_profile', (a, b) => supabase.from('rdv_profile').select('user_id, slot, updated_day', { count: 'exact' }).order('user_id').range(a, b)),
     ]);
   } catch (e) {
     console.error('lecture impossible', e);
@@ -360,8 +382,8 @@ Deno.serve(async (req) => {
   //     actif 2 de ses 4 jours choisis, ceux qu'il rate justement.
   //   aucun jour choisi (rappel tous les jours jusque-là) : seulement les jours appris, s'il y en a au moins autant que
   //     de séances à faire cette semaine. Sinon tous les jours, comme avant.
-  //   heure : la médiane de ses posts de CE jour de la semaine (60 jours, 2 posts au moins), sinon celle de tous ses
-  //     posts sur 30 jours (3 au moins), sinon 18 h. Le lundi à 7 h avant le travail, le samedi à 11 h.
+  //   heure : voir LE RENDEZ-VOUS en haut du fichier (phase 55). Avant : la médiane de ses posts de CE jour de la
+  //     semaine, sinon de ses posts sur 30 jours, sinon 18 h, à 30 minutes près au hasard.
   // Les posts « récup » (jour de repos) ne comptent ni pour les jours ni pour l'heure.
   const sessionsOf = new Map<string, Date[]>();
   updRows.forEach((r: any) => {
@@ -402,13 +424,57 @@ Deno.serve(async (req) => {
     const days = new Set([...weeksOn].filter(([, weeks]) => weeks.size >= 2).map(([dow]) => dow));
     return n >= 4 && days.size >= 2 ? days : null;
   };
-  const habitOn = (u: any, dow: number) => {
-    const all = (sessionsOf.get(u.id) || []).map(d => ({ at: d.getTime(), ...local(u.timezone, d) }));
-    const same = all.filter(p => p.dow === dow).map(p => p.minutes);
-    if (same.length >= 2) return { minutes: median(same), from: 'jour' };
-    const recent = all.filter(p => p.at >= since30).map(p => p.minutes);
-    if (recent.length >= 3) return { minutes: median(recent), from: '30 jours' };
-    return { minutes: DEFAULT_SESSION, from: 'défaut' };
+  // Le rendez-vous (phase 55) : ce que la personne a choisi (créneau) et le jour où son profil a été écrit.
+  const slotOf = new Map<string, string | null>(rdvRows.map((r: any) => [r.user_id, r.slot]));
+  const profileDayOf = new Map<string, string | null>(rdvRows.map((r: any) => [r.user_id, r.updated_day ? String(r.updated_day).slice(0, 10) : null]));
+  /** Combien de minutes tient la moitié du milieu de ces heures (tout l'écart sous 5 valeurs). */
+  const spreadOf = (xs: number[]) => {
+    const v = [...xs].sort((a, b) => a - b);
+    if (v.length < 5) return v[v.length - 1] - v[0];
+    return v[Math.floor((v.length - 1) * 0.75)] - v[Math.floor((v.length - 1) * 0.25)];
+  };
+  /**
+   * L'heure habituelle de post (le rendez-vous tombe RDV_LEAD minutes avant), d'où elle vient, et si Reiz en est sûr :
+   * true = régulier ou créneau choisi, false = heures trop variables (l'app pose la question), null = trop tôt.
+   */
+  const habitOn = (u: any, dow: number | null): { minutes: number; sure: boolean | null; from: string } => {
+    const all = (sessionsOf.get(u.id) || []).map(d => ({ at: d.getTime(), ...local(u.timezone, d) })).sort((a, b) => b.at - a.at);
+    const last10 = all.slice(0, 10).map(p => p.minutes);
+    const slot = SLOTS[slotOf.get(u.id) || ''] || null;
+    if (dow) {
+      const same = all.filter(p => p.dow === dow).slice(0, 6).map(p => p.minutes);
+      if (same.length >= 2 && spreadOf(same) <= STABLE_SPREAD) return { minutes: median(same), sure: true, from: 'même jour de la semaine' };
+    }
+    if (last10.length >= 3) {
+      if (spreadOf(last10) <= STABLE_SPREAD) return { minutes: median(last10), sure: true, from: '10 derniers posts' };
+      if (slot) {
+        const inSlot = all.map(p => p.minutes).filter(x => x >= slot.from && x <= slot.to).slice(0, 10);
+        return { minutes: inSlot.length ? median(inSlot) : slot.at, sure: true, from: 'créneau choisi' };
+      }
+      return { minutes: median(last10), sure: false, from: 'heures variables' };
+    }
+    if (slot) return { minutes: slot.at, sure: true, from: 'créneau choisi' };
+    if (all.length > 0) return { minutes: all[0].minutes, sure: null, from: 'dernier post' };
+    return { minutes: DEFAULT_SESSION, sure: null, from: 'défaut' };
+  };
+  /**
+   * Jours de séance inconnus (avant : rappel tous les jours) : signe quand l'écart habituel entre deux séances est
+   * atteint (médiane des 8 derniers écarts, sinon 7 / séances par semaine), ou quand la semaine est en jeu. Sans aucun
+   * post : les jours 1, 3 et 7 après l'inscription (ceux des encouragements « first »), puis une fois par semaine.
+   */
+  const gapDue = (u: any, L: ReturnType<typeof local>): { due: boolean; why: string } => {
+    const days = [...new Set((sessionsOf.get(u.id) || []).map(d => local(u.timezone, d).day))].sort();
+    const wk = weekOf(u);
+    if (wk.left > 0 && wk.left >= wk.daysLeft) return { due: true, why: 'jours inconnus, semaine en jeu' };
+    if (days.length === 0) {
+      const age = u.created_at ? daysBetween(local(u.timezone, new Date(u.created_at)).day, L.day) : 0;
+      return { due: [0, 1, 3, 7].includes(age) || (age >= 14 && age % 7 === 0), why: `aucun post, inscrit il y a ${age} j` };
+    }
+    const gaps = days.slice(1).map((d, i) => daysBetween(days[i], d)).slice(-8);
+    const quota = quotaOf(objectivesOf.get(u.id) || [], addDay(L.day, 1 - L.dow));
+    const usual = clamp(gaps.length >= 3 ? median(gaps) : Math.round(7 / Math.max(1, quota)), 1, 7);
+    const since = daysBetween(days[days.length - 1], L.day);
+    return { due: since >= usual, why: `jours inconnus, écart habituel ${usual} j, dernière séance il y a ${since} j` };
   };
   // Pour l'essai à blanc (?dry=1) : pourquoi ce jour et cette heure.
   const whyOf = new Map<string, string>();
@@ -424,25 +490,52 @@ Deno.serve(async (req) => {
       // Jour de repos : plus de moment (phase 31, 31/10/2026). 8 moments « récup » envoyés, 1 post derrière : on ne
       // relance que les jours d'entraînement prévus. Poster un jour off reste possible, juste pas demandé.
       const rhythm = rhythmOf(u, plan);
-      const trains = !rhythm.days || rhythm.days.has(L.dow);
-      if (dry) whyOf.set(u.id, rhythm.why);
-      const kind = trains ? 'session' : 'recovery';
-      if (kind === 'recovery') continue;
-      let minutes: number;
-      if (kind === 'session') {
-        const habit = habitOn(u, L.dow);
-        if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, heure ${habit.from}`);
-        minutes = clamp(habit.minutes + Math.round((Math.random() * 2 - 1) * JITTER), WINDOW_FROM, WINDOW_TO);
-      } else {
-        minutes = 10 * 60 + Math.floor(Math.random() * 10 * 60);
+      // Jours inconnus (phase 55) : plus tous les jours, l'écart habituel entre deux séances.
+      const gap = rhythm.days ? null : gapDue(u, L);
+      const trains = rhythm.days ? rhythm.days.has(L.dow) : gap!.due;
+      if (dry) whyOf.set(u.id, gap ? gap.why : rhythm.why);
+      if (!trains) continue;
+      // Semaine déjà tenue (phase 55) : pas de rendez-vous, sauf duel en cours. Avant, il était tiré puis écarté à
+      // l'envoi ; maintenant que les posts d'amis attendent le rendez-vous, ils redeviennent de simples nouvelles.
+      if (weekOf(u).left <= 0 && !duelRows.some((d: any) => d.challenger_id === u.id || d.opponent_id === u.id)) {
+        if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, semaine déjà tenue`);
+        continue;
       }
+      // Le rendez-vous : 15 minutes avant son heure habituelle, toujours la même (plus de tirage au hasard).
+      const habit = habitOn(u, L.dow);
+      if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, heure ${habit.from}`);
+      let minutes = clamp(habit.minutes - RDV_LEAD, WINDOW_FROM, WINDOW_TO);
       // Objectif créé dans la journée, heure déjà passée : dans 5 minutes si on est encore dans la fenêtre.
       if (minutes <= L.minutes) minutes = L.minutes + 5 <= WINDOW_TO ? L.minutes + 5 : -1;
       if (minutes < 0) continue;
-      m = { user_id: u.id, day: L.day, kind, at: new Date(L.midnight + minutes * 60 * 1000).toISOString(), sent_at: null };
+      const at = new Date(L.midnight + minutes * 60 * 1000).toISOString();
+      // learned_at : l'heure apprise, que l'arrivée à la salle peut déplacer puis rendre (rdv_arrive).
+      m = { user_id: u.id, day: L.day, kind: 'session', at, learned_at: at, sent_at: null };
       created.push(m);
     }
     if (!m.sent_at && new Date(m.at).getTime() <= now.getTime()) due.push({ m, u, L });
+  }
+
+  // Ce que Reiz a compris de chacun (phase 55), écrit une fois par jour : l'app le montre dans Réglages et pose la
+  // petite question « le matin, le midi, le soir » à ceux dont les heures bougent trop (sure = false). Le créneau
+  // choisi (slot) n'est jamais écrit ici.
+  const profiles: any[] = [];
+  for (const u of users) {
+    const plan = plans.get(u.id);
+    if (!plan) continue;
+    const L = local(u.timezone);
+    if (profileDayOf.get(u.id) === L.day) continue;
+    const habit = habitOn(u, null);
+    const rhythm = rhythmOf(u, plan);
+    profiles.push({
+      user_id: u.id, minutes: clamp(habit.minutes - RDV_LEAD, WINDOW_FROM, WINDOW_TO), sure: habit.sure,
+      days: rhythm.days ? [...rhythm.days].sort((a, b) => a - b) : null, source: habit.from,
+      updated_day: L.day, updated_at: now.toISOString(),
+    });
+  }
+  if (!dry && profiles.length > 0) {
+    const { error } = await supabase.from('rdv_profile').upsert(profiles, { onConflict: 'user_id' });
+    if (error) console.error('rdv_profile non écrit', error.message);
   }
 
   // Réserver d'abord, envoyer ensuite. Un update par jour local (un seul la plupart du temps) note sent_at sur les
@@ -501,18 +594,21 @@ Deno.serve(async (req) => {
     // Semaine en jeu : il reste autant de séances à faire que de jours dans la semaine. Passe devant l'encouragement.
     const wk = weekOf(u);
     // Semaine tenue : plus de rappel jusqu'au lundi (un duel en cours garde le sien).
-    if (wk.left <= 0 && !duelText) { done.push({ user_id: u.id, day: m.day, skipped: 'week_done' }); continue; }
-    const atRisk = !duelText && session && wk.left > 0 && wk.left >= wk.daysLeft;
+    // Arrivé à sa salle : le rendez-vous part quand même (séance en plus, il est là pour s'entraîner).
+    if (wk.left <= 0 && !duelText && !m.arrived_at) { done.push({ user_id: u.id, day: m.day, skipped: 'week_done' }); continue; }
+    // Arrivé à sa salle (rdv_arrive) : « Tu es à la salle. Léa et Tom ont déjà posté. Ta photo du jour ? » passe devant tout.
+    const gym = m.arrived_at ? { title: t.rdvGymTitle, body: [social, t.rdvGymBody].filter(Boolean).join(' ') } : null;
+    const atRisk = !gym && !duelText && session && wk.left > 0 && wk.left >= wk.daysLeft;
     const atStake = atRisk && wk.weeks >= 2;
-    const enc = !duelText && !atRisk && session ? encouragementFor(u, L.day) : null;
+    const enc = !gym && !duelText && !atRisk && session ? encouragementFor(u, L.day) : null;
     // Le journal des encouragements n'est écrit que si la notification part vraiment (plus bas).
     const encLog = enc ? { user_id: u.id as string, kind: enc.kind, ref: enc.ref } : null;
     const riskText = atRisk ? {
       // Une série d'au moins 2 semaines : c'est elle qu'on annonce en jeu.
       title: atStake ? fill(t.dailyStreakTitle, { n: wk.weeks }) : t.weekRiskTitle,
-      body: wk.left === 1 ? t.weekRiskBodyOne : fill(t.weekRiskBody, { n: wk.left }),
+      body: [wk.left === 1 ? t.weekRiskBodyOne : fill(t.weekRiskBody, { n: wk.left }), social].filter(Boolean).join(' '),
     } : null;
-    const special = duelText || enc || riskText;
+    const special = gym || duelText || enc || riskText;
     const title = special ? special.title : session ? t.momentSessionTitle : t.momentRecoveryTitle;
     const body = special ? special.body : [line, social].filter(Boolean).join(' ');
     // La carte du jour : 15 minutes sur l'écran verrouillé (jamais au-delà de minuit), si l'iPhone a donné son jeton et
@@ -530,7 +626,7 @@ Deno.serve(async (req) => {
     const updated = wantsCard && !dry ? await updateRunningWeekCard(u.id, card) : null;
     const carded = updated !== null ? updated
       : wantsCard && !dry && await startWeekCard({ userId: u.id, token: cardToken!, lang, ...card, remaining: t.cardRemaining });
-    const kind = duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
+    const kind = gym ? 'salle' : duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
     if (dry) pushes.push({ _who: u.full_name, _kind: `${kind}, ${wantsCard ? 'carte' : u.push_token ? 'notification' : 'rien'}, reste ${wk.left}`, title, body });
     // Carte acceptée par Apple : son alerte suffit, le moment est réglé. Sans jeton classique et sans carte : rien à envoyer.
     else if (carded) { if (encLog) logs.push(encLog); done.push({ user_id: u.id, day: m.day, skipped: null }); }
@@ -557,7 +653,8 @@ Deno.serve(async (req) => {
       .map((x: any) => ({ user: nameOf.get(x.user_id), kind: x.kind, at: new Date(x.at).toLocaleString('fr-FR', { timeZone: local(tzOf.get(x.user_id)).zone }), why: whyOf.get(x.user_id) }));
     // Le rythme de chacun, même ceux qui n'ont pas de moment aujourd'hui (jour de repos appris).
     const rhythm = users.filter((u: any) => plans.has(u.id)).map((u: any) => ({ user: u.full_name, days: rhythmOf(u, plans.get(u.id)!).why }));
-    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon, rhythm }, null, 2), { headers: { 'Content-Type': 'application/json' } });
+    const rdv = profiles.map((p: any) => ({ user: nameOf.get(p.user_id), heure: `${Math.floor(p.minutes / 60)} h ${String(p.minutes % 60).padStart(2, '0')}`, sure: p.sure, from: p.source, days: p.days }));
+    return new Response(JSON.stringify({ created: created.length, due: due.length, pushes: pushes.map(p => ({ user: p._who, kind: p._kind, title: p.title, body: p.body })), moments: soon, rhythm, rdv }, null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
   // Envoi des notifications classiques (sendExpo ne lève jamais d'erreur), puis chaque moment est réglé selon la
   // réponse d'Expo. La pastille : les non lues de chacun, plus celle-ci (le moment n'est pas une ligne de l'Activité).
