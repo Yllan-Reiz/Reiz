@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GlassSurface, ANDROID_BLUR_METHOD } from './GlassSurface';
 import { InviteCard, shareInviteCard, clipboard, CARD_LOOK } from './InviteCard';
+import { TiltCard } from './TiltCard';
 import { APP_STORE_URL } from '../constants';
 import { currentUser } from '../lib/supabase';
 import { currentInviteLink, myInviteLink, shareInvite, type InviteChannel } from '../lib/invites';
@@ -17,6 +18,10 @@ import { t } from '../i18n';
 // En dessous, les raccourcis de partage : Instagram, WhatsApp, Messages, copier, et la feuille de partage.
 // Même lien, même message et mêmes canaux qu'à l'accueil (« Qui te suit ? ») : tout passe par shareInvite et
 // shareInviteCard. Celui qui scanne le QR code ou ouvre le lien et s'inscrit devient ton ami tout de suite.
+
+// Carte en relief qui suit le doigt (TiltCard, 11/12/2026). false = la carte à plat d'avant, code intact.
+// Coupée sur Android tant qu'elle n'y a pas été vue sur un vrai téléphone (même règle que smoothNav et storyStickers).
+const CARD_TILT = Platform.OS !== 'android';
 
 export const inviteMessage = (username?: string | null) =>
   `${t('shareSheet.message')}${username ? `\n${t('shareSheet.addMe', { username })}` : ''}\n${currentInviteLink() ?? APP_STORE_URL}`;
@@ -111,7 +116,13 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
         </View>
 
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={mine.link} personal={mine.personal} />
+          {CARD_TILT && CARD_LOOK === 'reiz' ? (
+            <TiltCard radius={32}>
+              <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={mine.link} personal={mine.personal} />
+            </TiltCard>
+          ) : (
+            <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={mine.link} personal={mine.personal} />
+          )}
 
           <Animated.View pointerEvents="none" style={{ marginTop: 22, opacity: toast, transform: [{ scale: toast.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
             <GlassSurface radius={26} variant="regular" tintColor="rgba(255,255,255,0.08)" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 22, height: 52, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }}>
