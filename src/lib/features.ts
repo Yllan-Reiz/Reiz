@@ -246,6 +246,9 @@ export const FEATURES = {
    *  carte montre le meilleur temps et la plus longue sortie (src/lib/race.ts, base : phase57-course.sql).
    *  En ligne le 12/12/2026 (phase 57 appliquée). false = comme avant. */
   raceGoal: true,
+  /** La page « objectif course » (12/12/2026) : une seule fois, à l'ouverture, pour les membres qui courent déjà
+   *  (components/RaceIntroModal.tsx). false = personne ne la voit. */
+  raceIntro: true,
 } as const;
 
 /** Les comptes qui essaient la semaine du cercle tant que l'interrupteur est éteint (03/12/2026 : Yllan seul). */

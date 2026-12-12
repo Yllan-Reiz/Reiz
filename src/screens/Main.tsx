@@ -23,6 +23,7 @@ import { FeedCardInFeed } from '../components/FeedCard';
 import { NavTab, navLabelStyle } from '../components/NavTab';
 import { GlassSurface, LIQUID_GLASS } from '../components/GlassSurface';
 import { CreateObjectiveModal } from '../components/CreateObjectiveModal';
+import { RaceIntroModal } from '../components/RaceIntroModal';
 import { WelcomeModal, welcomePending } from '../components/WelcomeFlow';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ObjectiveDoneModal, DoneObjective } from '../components/ObjectiveDoneModal';
@@ -864,6 +865,14 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
         onClose={() => setEditing(null)}
         onChanged={patch => editing && setObjectives(prev => prev.map(x => (x.id === editing.id ? { ...x, ...patch } : x)))}
         onDelete={o => handleDeleteObjective(o.id, o.title)}
+      />
+      {/* Objectif course (12/12/2026) : une seule fois, pour ceux qui courent déjà ; jamais par-dessus une autre fenêtre. */}
+      <RaceIntroModal
+        userId={userId}
+        goals={objectives}
+        ready={!loadingObj}
+        blocked={!!(bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing)}
+        onCreate={() => setShowCreateModal(true)}
       />
       <CreateObjectiveModal visible={showCreateModal} onClose={() => setShowCreateModal(false)} onCreated={() => { setShowCreateModal(false); fetchObjectives(true); }} />
       {/* `profileOpen` : ces trois fenêtres s'ouvrent toutes seules (premier objectif, bilan, notifications). Avec un
