@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Modal, KeyboardAvoidingView, Platform, Alert, Keyboard } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Modal, KeyboardAvoidingView, Platform, Alert, Keyboard, TextInput } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { frError } from '../lib/helpers';
@@ -16,6 +16,8 @@ import { TalkGoal } from './TalkGoal';
 import { FEATURES } from '../lib/features';
 import { storedUserId } from '../lib/supabase';
 import { isAmbassador } from '../lib/ambassadors';
+import { parseMinutes, minutesLabel } from '../lib/race';
+import { num } from '../lib/helpers';
 
 // Créer un objectif. Même DA que « Modifier l'objectif » : fond noir, sections en verre, choix actif en blanc.
 export const VISIBILITY = [
@@ -60,6 +62,14 @@ export function CreateObjectiveModal({ visible, onClose, onCreated }: { visible:
   const onResult = useCallback((r: SentenceResult) => setResult(r), []);
   // « Pilates le mardi et le jeudi » : les jours dits dans la phrase sont déjà cochés à l'étape suivante.
   const saidDays = goal?.days?.join(',') ?? '';
+  // L'épreuve (phase 57) : « juste le finir » ou un temps visé, celui de la phrase coché d'office.
+  const race = FEATURES.raceGoal ? goal?.race ?? null : null;
+  const [raceTimed, setRaceTimed] = useState(false);
+  const raceRef = useRef<TextInput>(null);
+  const [raceText, setRaceText] = useState('');
+  useEffect(() => { setRaceTimed(!!race?.min); setRaceText(race?.min ? String(race.min) : ''); }, [race?.km, race?.min]);
+  const raceMin = raceTimed ? parseMinutes(raceText) : null;
+  const raceDist = race ? `${num(race.km)} km` : '';
   useEffect(() => { setDays(saidDays ? saidDays.split(',').map(Number) : ALL_DAYS); }, [saidDays]);
 
   // Ambassadeur de Reiz : « Public » est coché d'office (il peut le changer), c'est ce qui met ses posts dans le fil
@@ -80,9 +90,10 @@ export function CreateObjectiveModal({ visible, onClose, onCreated }: { visible:
     if (createLock.current) return;
     if (!goal) { Alert.alert(t('objective.newTitle'), t('sentence.need')); return; }
     if (days.length === 0) { Alert.alert(t('welcome.daysTitle'), t('welcome.daysText')); return; }
+    if (race && raceTimed && !raceMin) { Alert.alert(t('race.label', { dist: raceDist.toUpperCase() }), t('race.needTime')); return; }
     setSaving(true);
     createLock.current = true;
-    const { title, error } = await createGoal(goal, { weeks, days, visibility, from: 'modal', via: result.via, edited: result.edited }).finally(() => { createLock.current = false; });
+    const { title, error } = await createGoal(goal, { weeks, days, visibility, from: 'modal', via: result.via, edited: result.edited, ...(race ? { raceMin } : {}) }).finally(() => { createLock.current = false; });
     setSaving(false);
     if (error) { Alert.alert(t('common.error'), /per_week|starts_at|deadline/i.test(error.message || '') ? t('goal.dbNeeded') : frError(error)); return; }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -168,8 +179,44 @@ export function CreateObjectiveModal({ visible, onClose, onCreated }: { visible:
             <Ionicons name={more ? 'chevron-up' : 'chevron-down'} size={16} color="rgba(255,255,255,0.75)" />
           </TouchableOpacity>}
 
-          {showOpts && knowsGoalColumns() && (
+          {/* L'épreuve : une seule question en plus, seulement pour la course, le vélo et la natation. */}
+          {showOpts && !!race && (
             <GlassCard radius={28} style={{ marginTop: talk ? 16 : 6 }}>
+              <View style={{ padding: 18 }}>
+                <Text style={label}>{t('race.label', { dist: raceDist.toUpperCase() })}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+                  <TouchableOpacity onPress={() => pick(() => setRaceTimed(false))} activeOpacity={0.85} accessibilityState={{ selected: !raceTimed }} style={chip(!raceTimed)}>
+                    <Text style={chipText(!raceTimed)} maxFontSizeMultiplier={1.3}>{t('race.finish')}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => pick(() => setRaceTimed(true))} activeOpacity={0.85} accessibilityState={{ selected: raceTimed }} style={chip(raceTimed)}>
+                    <Text style={chipText(raceTimed)} maxFontSizeMultiplier={1.3}>{t('race.under')}</Text>
+                  </TouchableOpacity>
+                </View>
+                {raceTimed && (
+                  <TouchableOpacity activeOpacity={1} onPress={() => raceRef.current?.focus()} accessible={false} style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, height: 58, borderRadius: 16, marginTop: 14, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', paddingTop: 10 }}>
+                    <TextInput
+                      ref={raceRef}
+                      value={raceText}
+                      onChangeText={setRaceText}
+                      placeholder="50"
+                      placeholderTextColor="rgba(255,255,255,0.3)"
+                      keyboardType="numbers-and-punctuation"
+                      keyboardAppearance="dark"
+                      returnKeyType="done"
+                      maxLength={8}
+                      accessibilityLabel={t('race.timeA11y')}
+                      style={{ color: '#fff', fontSize: 26, fontFamily: F.black, letterSpacing: -0.6, minWidth: 60, textAlign: 'center', padding: 0 }}
+                    />
+                    {/^\d+$/.test(raceText.trim()) && <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 15, fontFamily: F.bold }}>{t('race.min')}</Text>}
+                  </TouchableOpacity>
+                )}
+                <Text style={hint}>{raceTimed && raceMin ? t('race.hintTime', { dist: raceDist, time: minutesLabel(raceMin) }) : t('race.hintFinish', { dist: raceDist })}</Text>
+              </View>
+            </GlassCard>
+          )}
+
+          {showOpts && knowsGoalColumns() && (
+            <GlassCard radius={28} style={{ marginTop: race ? 14 : talk ? 16 : 6 }}>
               <View style={{ padding: 18 }}>
                 <Text style={label}>{talk ? t('sentence.howLong') : t('goal.deadline')}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>

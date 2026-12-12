@@ -32,6 +32,9 @@ export type ParsedGoal = {
   days?: number[];
   /** La phrase se lit telle quelle comme un titre (« Pilates le mardi et le jeudi ») : on garde les mots de la personne. */
   ownWords?: boolean;
+  /** Course, vélo, natation avec une distance (« courir 10 km en moins de 50 min ») : l'épreuve visée, en plus du
+   *  rythme. min = null : juste la finir. Voir src/lib/race.ts (phase 57, 12/12/2026). */
+  race?: { km: number; min: number | null };
 };
 
 type Activity = { key: string; category: string; emoji: string; re: RegExp; /** Activité sans nom à elle dans l'app : le mot de la personne sert de titre, même seul (« Gainage »). */ own?: boolean };
@@ -147,6 +150,23 @@ function amountIn(input: string): { amount: number; unit: string; raw: string } 
   return null;
 }
 
+// L'épreuve (phase 57) : course, vélo, natation avec une distance. Le temps visé : « en moins de 50 min », « sous
+// 1 h 45 », « en 3h30 ». Le marathon et le semi sans distance dite valent 42,195 et 21,1 km.
+const RACE_ACTS = ['running', 'cyclisme', 'natation'];
+const RACE_TIME = /(?:(?:en )?moins de|sous|en dessous de|en|in under|under|in less than|in|en menos de|menos de|bajo)?\s*(\d{1,2})\s*(?:h|heures?|hours?|horas?)\s*(\d{1,2})?(?:\s*(?:min|mn))?(?![a-zà-ÿ])|(?:(?:en )?moins de|sous|en dessous de|en|in under|under|in less than|in|en menos de|menos de|bajo)?\s*(\d{1,3})\s*(?:min|mins|minutes?|mn|minutos?)(?![a-zà-ÿ])/i;
+function raceIn(text: string, act: string | undefined, km: number | undefined): { km: number; min: number | null; raw: string } | null {
+  if (!act || !RACE_ACTS.includes(act)) return null;
+  let dist = km;
+  if (!dist && act === 'running') {
+    if (/semi[- ]?marat|\bsemi\b|media marat|half[- ]?marat/i.test(text)) dist = 21.1;
+    else if (/marat/i.test(text)) dist = 42.195;
+  }
+  if (!dist) return null;
+  const m = RACE_TIME.exec(text);
+  const min = m ? (m[3] ? Number(m[3]) : Number(m[1]) * 60 + Number(m[2] || 0)) : null;
+  return { km: dist, min: min && min > 0 && min <= 6000 ? min : null, raw: m ? m[0] : '' };
+}
+
 /** Fréquence par semaine dite dans la phrase, et le morceau de texte qui la dit. */
 function frequencyIn(text: string): { perWeek: number; raw: string; days?: number[] } | null {
   let m = FREQ_WEEK.exec(text);
@@ -180,16 +200,32 @@ export function parseSentence(input: string): ParsedGoal | null {
   const freq = frequencyIn(text);
   // La mesure se cherche hors du morceau « 3 fois par semaine » (sinon « 3 h par semaine » se lit deux fois).
   const without = freq && freq.raw ? text.replace(freq.raw, ' ') : text;
-  const measure = amountIn(without);
+  const measure0 = amountIn(without);
+  // L'épreuve : la distance lue (km seulement) et le temps visé, retiré du titre.
+  // Une distance seule (« 13km », « 10 km », la phrase de Soinic) : de la course à pied, le cas de loin le plus courant.
+  const raceAct = act?.key ?? (measure0?.unit === 'km' ? 'running' : undefined);
+  const race = raceIn(without, raceAct, measure0?.unit === 'km' ? measure0.amount : undefined);
+  // « 10 km en 50 min » : la mesure est la distance, jamais les minutes de l'épreuve.
+  const measure = race && measure0?.unit !== 'km' ? null : measure0;
+  const without2 = race?.raw ? without.replace(race.raw, ' ') : without;
   const extra = EXTRA_EMOJI.find(([r]) => r.test(text))?.[1];
   const emoji = act?.emoji ?? extra ?? '🎯';
   const category = act?.category ?? 'autre';
-  const rest = clean(without);
+  const rest = clean(without2);
   // Deux mots au moins et une phrase qui se lit comme un titre : on garde les mots de la personne.
   const ownWords = readsAsTitle(text) && (rest.split(' ').length >= 2 || (!!act?.own && rest.length >= 3));
   // Une fréquence chiffrée donnée avec des jours (« 2 fois par semaine, le mardi et le jeudi ») : les jours servent de rappel.
   const days = freq?.days ?? (freq ? namedDays(text) : []);
 
+  // Une épreuve : un rythme (3 sorties par semaine d'office) qui vise une distance, et un temps si la phrase en dit un.
+  if (race) {
+    return {
+      kind: 'rhythm', activity: raceAct!, category: act ? category : 'running', emoji: act ? emoji : '🏃', text: rest,
+      perWeek: freq?.perWeek ?? 3, ...(freq ? {} : { guessed: true }),
+      amount: race.km, unit: 'km', race: { km: race.km, min: race.min },
+      ...(days.length > 0 && days.length < 7 ? { days } : {}), ...(ownWords ? { ownWords } : {}),
+    };
+  }
   if (freq) {
     // Une fréquence sans activité ni rien d'autre à dire (« 3 fois par semaine ») : du sport, par défaut.
     const activity = act?.key ?? (rest.length < 2 ? 'sport' : null);

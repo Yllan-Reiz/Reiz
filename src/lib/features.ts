@@ -241,6 +241,11 @@ export const FEATURES = {
    *  comme sur Snapchat », et six flammes qui changent aux paliers 5, 15, 25, 50, 75, 100). Séances d'affilée, 3 jours
    *  sans poster permis (src/lib/flameCount.ts, base : phase56-flamme.sql). false = l'ancienne flamme rouge. */
   flameCount: true,
+  /** L'objectif course (12/12/2026, remarque de Soinic : « pour faire 10 km, il fait du 13 km ») : « courir 10 km en
+   *  moins de 50 min » devient 3 sorties par semaine + l'épreuve visée ; chaque post note sa sortie (km, temps) ; la
+   *  carte montre le meilleur temps et la plus longue sortie (src/lib/race.ts, base : phase57-course.sql).
+   *  En ligne le 12/12/2026 (phase 57 appliquée). false = comme avant. */
+  raceGoal: true,
 } as const;
 
 /** Les comptes qui essaient la semaine du cercle tant que l'interrupteur est éteint (03/12/2026 : Yllan seul). */

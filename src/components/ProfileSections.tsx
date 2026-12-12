@@ -17,6 +17,8 @@ import { s, F } from '../styles';
 import { isRhythm, rhythmLine, deadlineLabel } from '../lib/goal';
 import { t, tp, unitLabel, formatDate, dirIcon } from '../i18n';
 import { useScreenActive } from '../lib/screenActive';
+import { loadRaces, loadRuns, raceStats, clock, type Race, type RaceStats } from '../lib/race';
+import { FEATURES } from '../lib/features';
 
 // ============================================================
 // Badges : calculés à partir des posts et objectifs, rien en base.
@@ -534,11 +536,30 @@ export function WeekTracker({ days, done, everyDay, perWeek }: { days: number[];
 export function GoalCards({ items, activity, onPress }: {
   items: Objective[]; activity: Record<string, Set<string>>; onPress?: (o: Objective) => void;
 }) {
+  // Objectif course (phase 57) : l'épreuve et les sorties, pour montrer le chiffre qui parle au coureur.
+  const ids = items.map(o => o.id).join(',');
+  const [race, setRace] = useState<Record<string, { race: Race; stats: RaceStats }>>({});
+  useEffect(() => {
+    if (!FEATURES.raceGoal || !ids) return;
+    let live = true;
+    (async () => {
+      const r = await loadRaces(ids.split(','));
+      const rid = Object.keys(r);
+      const runs = rid.length ? await loadRuns(rid) : {};
+      if (live) setRace(Object.fromEntries(rid.map(id => [id, { race: r[id], stats: raceStats(r[id], runs[id] || []) }])));
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [ids]);
   if (items.length === 0) return null;
   const week = dayKeysFor(7);
   return (
     <FloatyCarousel cardW={236} overlap={30} paddingTop={10} paddingBottom={44}>
       {items.map((o, i) => {
+        const rc = race[o.id];
+        // Temps visé et déjà un temps sur la distance : le meilleur temps. Sinon la plus longue sortie vers la distance.
+        const head = rc ? (rc.race.min != null && rc.stats.best != null
+          ? { big: clock(rc.stats.best), small: ` / ${clock(rc.race.min)}`, sub: t('race.best', { dist: `${fmtNum(rc.race.km)} km` }) }
+          : { big: fmtNum(rc.stats.longest ?? 0), small: ` / ${fmtNum(rc.race.km)} km`, sub: rc.stats.longest ? t('race.longest') : t('race.none') }) : null;
         const pct = o.target_value > 0 ? Math.min(Math.round((o.current_value / o.target_value) * 100), 100) : 0;
         const inPct = o.unit === '%';
         const set = activity[o.id] || new Set<string>();
@@ -554,10 +575,17 @@ export function GoalCards({ items, activity, onPress }: {
             <GlassSurface radius={32} style={{ flex: 1 }}>
               <View style={{ flex: 1, padding: 18, justifyContent: 'space-between' }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  {head ? (
+                    <View style={{ flexShrink: 1 }}>
+                      <Text style={{ color: '#fff', fontSize: 24, fontFamily: F.black, letterSpacing: -0.5 }} numberOfLines={1}>{head.big}<Text style={{ fontSize: 14, fontFamily: F.semibold, color: 'rgba(255,255,255,0.65)' }}>{head.small}</Text></Text>
+                      <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.semibold, marginTop: 1 }} numberOfLines={1}>{head.sub}</Text>
+                    </View>
+                  ) : (
                   <View>
                     <Text style={{ color: '#fff', fontSize: 24, fontFamily: F.black, letterSpacing: -0.5 }}>{inPct ? `${pct}%` : fmtNum(o.current_value)}{!inPct && <Text style={{ fontSize: 14, fontFamily: F.semibold, color: 'rgba(255,255,255,0.65)' }}>{` / ${fmtNum(o.target_value)}`}</Text>}</Text>
                     <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.semibold, marginTop: 1 }}>{inPct ? t('profileSec.ofGoal') : unitLabel(o.unit)}</Text>
                   </View>
+                  )}
                 </View>
                 <View>
                   <Text style={{ color: '#fff', fontSize: 25, fontFamily: F.black, letterSpacing: -0.6, lineHeight: 29 }} numberOfLines={2}>{o.title}</Text>

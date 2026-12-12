@@ -6,6 +6,7 @@ import { addWeeks, localDay, rhythmTarget } from './goal';
 import { knowsGoalColumns } from './objectives';
 import { track } from './track';
 import { PROFILE_SPORTS, type ParsedGoal } from './sentence';
+import { FEATURES } from './features';
 
 // De la phrase à la ligne `objectives` (1.4). Sert à « Nouvel objectif » et à l'accueil : une seule façon de créer.
 
@@ -26,6 +27,7 @@ export function goalTitle(g: ParsedGoal): string {
 /** « 3 fois par semaine », « Tous les jours », « Objectif : 100 kg ». */
 export function goalSummary(g: ParsedGoal): string {
   if (g.kind === 'record') return t('sentence.record', { target: num(g.amount || 0), unit: unitLabel(g.unit || '') });
+  if (g.race && FEATURES.raceGoal) return tp('race.perWeek', g.perWeek || 3);
   return (g.perWeek || 0) >= 7 ? t('sentence.everyDay') : tp('sentence.perWeek', g.perWeek || 1);
 }
 
@@ -39,6 +41,8 @@ export type GoalOptions = {
   visibility?: string;
   /** D'où vient la création, pour le back-office : 'welcome' ou 'modal'. */
   from: string;
+  /** L'épreuve (phase 57) : le temps visé choisi dans la feuille. undefined = celui de la phrase, null = juste finir. */
+  raceMin?: number | null;
   /** Comment l'objectif a été trouvé : phrase comprise, objectif tout prêt, ou phrase corrigée à la main. */
   via: 'sentence' | 'ready';
   edited?: boolean;
@@ -74,13 +78,20 @@ export async function createGoal(g: ParsedGoal, o: GoalOptions): Promise<{ id: s
   const days = picked && picked.length > 0 && picked.length < 7 ? picked : null;
   if (days) row.training_days = days;
   row.category = g.category;
+  // L'épreuve (phase 57) : la distance de la phrase, le temps de la feuille (ou de la phrase).
+  if (FEATURES.raceGoal && g.race && rhythm) {
+    row.race_km = g.race.km;
+    const min = o.raceMin === undefined ? g.race.min : o.raceMin;
+    if (min) row.race_min = min;
+  }
 
   // Une base en retard d'une migration (category : phase 34, training_days : phase 12) ne bloque pas la création :
   // on retire la colonne refusée et on réessaie.
   let res = await supabase.from('objectives').insert(row).select('id').single();
-  for (const col of ['category', 'training_days']) {
-    if (res.error && col in row && new RegExp(col, 'i').test(res.error.message || '')) {
+  for (const col of ['race_km', 'category', 'training_days']) {
+    if (res.error && col in row && new RegExp(col === 'race_km' ? 'race_' : col, 'i').test(res.error.message || '')) {
       delete row[col];
+      if (col === 'race_km') delete row.race_min;
       res = await supabase.from('objectives').insert(row).select('id').single();
     }
   }
@@ -88,7 +99,7 @@ export async function createGoal(g: ParsedGoal, o: GoalOptions): Promise<{ id: s
 
   track('objective_created', {
     from: o.from, via: o.via, kind: g.kind, category: g.category,
-    per_week: rhythm ? perWeek : null, guessed: !!g.guessed, edited: !!o.edited,
+    per_week: rhythm ? perWeek : null, guessed: !!g.guessed, edited: !!o.edited, race: 'race_km' in row,
   });
   // Le sport du profil (pastille sous le nom, recherche par sport) : rempli une fois, s'il est encore vide.
   if (PROFILE_SPORTS.includes(g.category)) {

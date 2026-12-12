@@ -31,6 +31,7 @@ import { CachedImage } from '../components/CachedImage';
 import { FEATURES, celebrationOn } from '../lib/features';
 import { choose } from '../lib/choose';
 import { makeBlurhash } from '../lib/blurhash';
+import { loadRaces, loadRuns, raceStats, meetsRace, parseMinutes, minutesLabel, type Race, type Run } from '../lib/race';
 
 // Vidéo de progression : 25 s max (15 s jusqu'à la 1.1). Au-delà, le fichier pèse
 // trop lourd pour la 4G et le fil devient une plateforme vidéo.
@@ -110,6 +111,11 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
   const [objectives, setObjectives] = useState<Objective[]>([]);
   const [loadingObj, setLoadingObj] = useState(true);
   const [value, setValue] = useState(0);
+  // L'objectif course (phase 57) : l'épreuve de chaque objectif qui en a une, ses sorties déjà notées, et la sortie du jour.
+  const [races, setRaces] = useState<Record<string, Race>>({});
+  const [runs, setRuns] = useState<Record<string, Run[]>>({});
+  const [runKm, setRunKm] = useState('');
+  const [runTime, setRunTime] = useState('');
   const [caption, setCaption] = useState('');
   // Après publication : proposition de partager la progression en story Instagram.
   const [story, setStory] = useState<StoryData | null>(null);
@@ -159,6 +165,13 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       const { data, error } = await supabase.from('objectives').select((knowsGoalColumns() ? `id, emoji, title, current_value, target_value, unit, visibility, training_days, ${GOAL_COLUMNS}` : 'id, emoji, title, current_value, target_value, unit, visibility, training_days') as string).eq('user_id', user.id).order('created_at', { ascending: false });
       if (!error && data) setObjectives((data as unknown as Objective[]).map(inUnit));
       setLoadingObj(false);
+      if (!error && data && FEATURES.raceGoal) {
+        loadRaces((data as any[]).map(o => o.id)).then(async r => {
+          setRaces(r);
+          const ids = Object.keys(r);
+          if (ids.length) setRuns(await loadRuns(ids));
+        }, () => {});
+      }
 
       const { data: fr } = await supabase
         .from('friendships')
@@ -278,7 +291,15 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       setValue(isRhythm(obj) ? (obj.current_value || 0) + 1 : (obj.current_value || 0));
     }
     setTyping(null); setConverting(false);
+    setRunKm(''); setRunTime('');
   }, [selectedObj, objectives]);
+
+  // La sortie du jour, et ce qu'elle change : nouvelle plus longue sortie, épreuve faite.
+  const race = obj ? races[obj.id] ?? null : null;
+  const run = { km: Number(runKm.replace(',', '.')) > 0 ? Math.round(Number(runKm.replace(',', '.')) * 100) / 100 : null, min: parseMinutes(runTime) };
+  const before = race ? raceStats(race, runs[obj!.id] || []) : null;
+  const raceHit = !!race && !!before && !before.done && meetsRace(race, run);
+  const raceDist = race ? `${num(race.km)} km` : '';
 
   // Les morceaux rognés lors d'une publication précédente ne servent plus.
   useEffect(() => { cleanTrimmed(); }, []);
@@ -509,7 +530,8 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       ? Math.round((value / 100) * obj.target_value * 10) / 10
       : value;
     // Ce post fait-il franchir la cible ? (il ne l'était pas avant, il l'est maintenant)
-    const reachedNow = !rhythm && obj.target_value > 0 && (obj.current_value || 0) < obj.target_value && absoluteValue >= obj.target_value;
+    // Objectif course : l'épreuve faite avec cette sortie termine l'objectif, même au milieu de la période.
+    const reachedNow = raceHit || (!rhythm && obj.target_value > 0 && (obj.current_value || 0) < obj.target_value && absoluteValue >= obj.target_value);
     const { error } = await supabase.from('updates').insert({
       user_id: user.id, objective_id: obj.id,
       caption: caption || obj.title,
@@ -520,6 +542,9 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       ...(blurhash ? { blurhash } : {}),
       // Seulement les amis encore autorisés (changement d'objectif après avoir coché).
       with_user_ids: canTag ? withIds.filter(id => taggable.some(f => f.id === id)) : [],
+      // La sortie (phase 57) : seulement sur un objectif course, donc une base qui connaît ces colonnes.
+      ...(race && run.km ? { run_km: run.km } : {}),
+      ...(race && run.min ? { run_min: Math.round(run.min * 100) / 100 } : {}),
     });
     // Après le post : l'objectif, les autres objectifs du jour, le compte de mes posts et mon nom partent ENSEMBLE
     // (20/11/2026 : ils se suivaient un par un, quatre allers-retours à attendre avant le retour au fil).
@@ -527,7 +552,10 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     const [, also, { count: postCount }, meRes] = error
       ? [null, [] as { o: Objective; next: number; failed: boolean }[], noCount, { data: null as { username?: string; full_name?: string } | null }] as const
       : await Promise.all([
-        supabase.from('objectives').update({ current_value: absoluteValue, unit: obj.unit, target_value: obj.target_value }).eq('id', obj.id).then(r => r, () => null),
+        supabase.from('objectives').update({
+          current_value: absoluteValue, unit: obj.unit, target_value: obj.target_value,
+          ...(raceHit ? { is_completed: true, completed_at: new Date().toISOString() } : {}),
+        }).eq('id', obj.id).then(r => r, () => null),
         Promise.all(alsoUpdates().map(async u => ({
           ...u, failed: !!(await supabase.from('objectives').update({ current_value: u.next }).eq('id', u.o.id)).error,
         }))),
@@ -812,6 +840,41 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
               </TouchableOpacity>
             </View>
             )}
+            {/* La sortie du jour (objectif course) : km et temps, facultatifs. 13 km compte comme une sortie de plus. */}
+            {!!race && <>
+              <Text style={[s.postLabel, { marginTop: 28 }]}>{t('race.runLabel')}</Text>
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                {[
+                  { v: runKm, set: setRunKm, ph: 'km', unit: 'km', kb: 'decimal-pad' as const, a11y: t('race.kmA11y') },
+                  { v: runTime, set: setRunTime, ph: t('race.timePlaceholder'), unit: /^\d+$/.test(runTime.trim()) ? t('race.min') : '', kb: 'numbers-and-punctuation' as const, a11y: t('race.timeA11y') },
+                ].map((f, i) => (
+                  <View key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center', gap: 6, height: 58, borderRadius: 16, paddingTop: 10, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}>
+                    <TextInput
+                      value={f.v}
+                      onChangeText={f.set}
+                      placeholder={f.ph}
+                      placeholderTextColor="rgba(255,255,255,0.3)"
+                      keyboardType={f.kb}
+                      keyboardAppearance="dark"
+                      returnKeyType="done"
+                      maxLength={8}
+                      accessibilityLabel={f.a11y}
+                      style={{ color: '#fff', fontSize: 24, fontFamily: F.black, letterSpacing: -0.5, minWidth: 50, textAlign: 'center', padding: 0 }}
+                    />
+                    {!!f.v && !!f.unit && <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 15, fontFamily: F.bold }}>{f.unit}</Text>}
+                  </View>
+                ))}
+              </View>
+              {raceHit ? (
+                <Text style={{ color: '#fff', fontSize: 13.5, fontFamily: F.bold, marginTop: 10 }}>
+                  {race.min ? t('race.hit', { dist: raceDist, time: minutesLabel(race.min) }) : t('race.hitFinish', { dist: raceDist })}
+                </Text>
+              ) : !!run.km && !!before?.longest && run.km > before.longest ? (
+                <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.regular, marginTop: 10 }}>
+                  {t('race.longestNew', { km: `${num(run.km)} km`, before: `${num(before.longest)} km` })}
+                </Text>
+              ) : null}
+            </>}
             {isPercent && !converting && (
               <TouchableOpacity onPress={() => setConverting(true)} style={{ paddingVertical: 12 }}>
                 <Text style={{ color: '#aaa', fontSize: 13, fontFamily: F.semibold }}>{t('post.pickUnit')}</Text>
