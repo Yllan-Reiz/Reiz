@@ -1650,6 +1650,18 @@ export const es: Dict = {
     word3: "AVANZAR",
   },
   // Ambassadeurs de Reiz (01/12/2026, phase 45).
+  flame: {
+    stat: 'Llama',
+    mine: 'Tu llama',
+    of: 'La llama de {name}',
+    sessions: { one: 'sesión seguida', other: 'sesiones seguidas' },
+    next: { one: '{count} sesión más para la siguiente llama', other: '{count} sesiones más para la siguiente llama' },
+    top: 'Tienes la llama más grande',
+    none: 'Todavía no hay llama',
+    rule: 'Puedes pasar 3 días seguidos sin publicar. Al 4.º, la llama se apaga y vuelve a cero.',
+    ok: 'OK',
+    a11y: { one: '{count} sesión seguida', other: '{count} sesiones seguidas' },
+  },
   rendezVous: {
     label: "TU CITA",
     slotTitle: "Sueles entrenar…",

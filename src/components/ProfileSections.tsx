@@ -262,14 +262,16 @@ export function GlassIconButton({ icon, onPress, label, style }: { icon: any; on
 }
 
 /** Une seule bulle de verre à trois zones (comme « Going / Not Going / Maybe ») : série, posts, amis. */
-export function StatBubble({ items, tinted }: { items: { value: string; label: string; onPress?: () => void }[]; tinted?: boolean }) {
+export function StatBubble({ items, tinted }: { items: { value: string; label: string; onPress?: () => void; icon?: ReactNode }[]; tinted?: boolean }) {
   return (
     <GlassSurface radius={26} tintColor={tinted ? 'rgba(255,255,255,0.08)' : undefined} style={{ alignSelf: 'stretch', marginHorizontal: GUTTER, marginTop: 22 }}>
       {tinted && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 26, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' }]} />}
       <View style={{ flexDirection: 'row', paddingVertical: 14 }}>
         {items.map((x, i) => (
           <TouchableOpacity key={x.label} style={{ flex: 1, alignItems: 'center', borderStartWidth: i ? 1 : 0, borderStartColor: 'rgba(255,255,255,0.16)' }} activeOpacity={x.onPress ? 0.7 : 1} onPress={x.onPress} disabled={!x.onPress}>
-            <Text style={{ fontSize: 22, fontFamily: F.black, color: '#fff' }}>{x.value}</Text>
+            {x.icon
+              ? <View style={{ flexDirection: 'row', alignItems: 'center' }}><Text style={{ fontSize: 22, fontFamily: F.black, color: '#fff' }}>{x.value}</Text>{x.icon}</View>
+              : <Text style={{ fontSize: 22, fontFamily: F.black, color: '#fff' }}>{x.value}</Text>}
             <Text style={{ fontSize: 10, color: 'rgba(255,255,255,0.65)', fontFamily: F.bold, marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.8 }}>{x.label}</Text>
           </TouchableOpacity>
         ))}

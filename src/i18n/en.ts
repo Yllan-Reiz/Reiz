@@ -1650,6 +1650,18 @@ export const en: Dict = {
     word3: "RISE",
   },
   // Ambassadeurs de Reiz (01/12/2026, phase 45).
+  flame: {
+    stat: 'Streak',
+    mine: 'Your flame',
+    of: "{name}'s flame",
+    sessions: { one: 'session in a row', other: 'sessions in a row' },
+    next: { one: '{count} more session for the next flame', other: '{count} more sessions for the next flame' },
+    top: 'You have the biggest flame',
+    none: 'No flame yet',
+    rule: 'You can go 3 days in a row without posting. On the 4th, the flame goes out and starts over from zero.',
+    ok: 'OK',
+    a11y: { one: '{count} session in a row', other: '{count} sessions in a row' },
+  },
   rendezVous: {
     label: "YOUR TIME",
     slotTitle: "You usually train…",

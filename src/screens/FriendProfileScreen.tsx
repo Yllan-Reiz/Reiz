@@ -25,6 +25,8 @@ import { MonthCalendar } from '../components/MonthCalendar';
 import { choose } from '../lib/choose';
 import { t, tp, formatDate } from '../i18n';
 import { FEATURES } from '../lib/features';
+import { FlameMark, FlameSheet } from '../components/FlameCount';
+import { flameTier, useFlameCount } from '../lib/flameCount';
 import { track } from '../lib/track';
 
 export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
@@ -50,6 +52,9 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [viewing, setViewing] = useState<{ u: Update; meta: FeedMeta } | null>(null);
   const [showFriends, setShowFriends] = useState(false);
+  // Maquette de la flamme qui compte (12/12, FEATURES.flameCount).
+  const flameN = useFlameCount(userId);
+  const [flameOpen, setFlameOpen] = useState(false);
   // Lien avec ce profil : on peut arriver ici depuis la liste d'amis d'un ami,
   // donc sur quelqu'un qui n'est pas (encore) dans ton cercle.
   const [relation, setRelation] = useState<{ kind: 'friends' | 'sent' | 'received' | 'none'; id?: string }>({ kind: 'friends' });
@@ -272,11 +277,14 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
             )}
 
             <StatBubble items={[
-              { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
+              FEATURES.flameCount
+                ? { value: String(flameN), label: t('flame.stat'), icon: flameN > 0 ? <FlameMark tier={flameTier(flameN)} size={26} /> : undefined, onPress: () => setFlameOpen(true) }
+                : { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
               { value: String(recentUpdates.length), label: t('profile.posts') },
               // La liste des amis n'est montrée qu'aux amis (règle du serveur, friends_of).
               { value: String(friendCount), label: tp('profile.friends', friendCount), onPress: relation.kind === 'friends' ? () => setShowFriends(true) : undefined },
             ]} />
+            {flameOpen && <FlameSheet visible userId={userId} name={firstName} onClose={() => setFlameOpen(false)} />}
           </ProfileHero>
 
           {/* Un ambassadeur est public : ses séances publiques sont visibles sans être son ami. */}

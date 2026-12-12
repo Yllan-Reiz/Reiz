@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { currentUser } from './supabase';
 import { cacheGet, cacheSet } from './cache';
 import { loadCircleRhythm } from './rhythm';
+import { FEATURES } from './features';
+import { loadFlameCounts, resetFlameCounts } from './flameCount';
 
 // La flamme (12/11/2026, demande de Yllan : « une flamme rouge à côté de la photo de profil, dès que l'on valide une
 // semaine, comme sur Insta, et que ça se voie partout »). Elle remplace la série affichée en haut à droite du fil.
@@ -27,7 +29,7 @@ export function setFlame(userId: string, on: boolean) {
   emit();
 }
 
-export function resetFlames() { lit.clear(); loadedFor = null; loadedAt = 0; emit(); }
+export function resetFlames() { lit.clear(); loadedFor = null; loadedAt = 0; emit(); resetFlameCounts(); }
 
 /** Vrai si cette personne a la flamme. Se met à jour tout seul. */
 export function useFlame(userId?: string | null): boolean {
@@ -43,6 +45,8 @@ export function useFlame(userId?: string | null): boolean {
 
 /** Charge les flammes : d'abord celles gardées sur le téléphone (affichage immédiat), puis le calcul à jour. */
 export async function loadFlames(force = false): Promise<void> {
+  // La flamme qui compte (phase 56) : chargée en même temps, aux mêmes moments (ouverture, retour au fil, après un post).
+  if (FEATURES.flameCount) loadFlameCounts(force).catch(() => {});
   const user = await currentUser();
   if (!user) return;
   if (loadedFor !== user.id) {

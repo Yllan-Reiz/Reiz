@@ -66,6 +66,9 @@ const WINDOW_TO = 22 * 60;
 const DEFAULT_SESSION = 18 * 60 + 45;
 /** Le rendez-vous tombe 15 minutes avant l'heure habituelle de post. */
 const RDV_LEAD = 15;
+// La flamme (phase 56) : prévenir le 4e jour sans poster, à partir de 2 séances d'affilée. false = jamais.
+const FLAME = true;
+const FLAME_MIN = 2;
 /** Des heures de post qui tiennent dans 2 h 30 : Reiz est sûr de l'heure. */
 const STABLE_SPREAD = 150;
 /** Le créneau choisi par la personne quand ses heures bougent trop : bornes et heure par défaut. */
@@ -230,6 +233,15 @@ Deno.serve(async (req) => {
     return new Response(`Lecture impossible, rien n'est parti. ${e instanceof Error ? e.message : e}`, { status: 500 });
   }
 
+  // La flamme (phase 56) : séances d'affilée et jours depuis la dernière. « Ta flamme de 23 s'éteint ce soir » le 4e
+  // jour sans poster, même un jour sans séance prévue. Base pas encore à jour ou erreur : rien de changé.
+  const flameOf = new Map<string, { flame: number; since: number }>();
+  if (FLAME) {
+    const { data: fl, error: flErr } = await supabase.rpc('flame_state_internal', { p_ids: users.map((u: any) => u.id) });
+    if (flErr) console.error('flamme non lue', flErr.message);
+    (fl || []).forEach((r: any) => flameOf.set(r.user_id, { flame: r.flame, since: r.days_since }));
+  }
+  const flameOut = (id: string) => { const f = flameOf.get(id); return !!f && f.flame >= FLAME_MIN && f.since === 4; };
   const nameOf = new Map<string, string>(users.map((u: any) => [u.id, u.full_name]));
   // Jeton de la carte sur l'écran verrouillé, pour la jauge de fin de semaine (absent : notification classique).
   const cardTokenOf = new Map<string, string>(cardRows.map((c: any) => [c.user_id, c.token]));
@@ -492,12 +504,13 @@ Deno.serve(async (req) => {
       const rhythm = rhythmOf(u, plan);
       // Jours inconnus (phase 55) : plus tous les jours, l'écart habituel entre deux séances.
       const gap = rhythm.days ? null : gapDue(u, L);
-      const trains = rhythm.days ? rhythm.days.has(L.dow) : gap!.due;
-      if (dry) whyOf.set(u.id, gap ? gap.why : rhythm.why);
+      const out = flameOut(u.id);
+      const trains = out || (rhythm.days ? rhythm.days.has(L.dow) : gap!.due);
+      if (dry) whyOf.set(u.id, `${gap ? gap.why : rhythm.why}${out ? ', flamme qui s\'éteint ce soir' : ''}`);
       if (!trains) continue;
       // Semaine déjà tenue (phase 55) : pas de rendez-vous, sauf duel en cours. Avant, il était tiré puis écarté à
       // l'envoi ; maintenant que les posts d'amis attendent le rendez-vous, ils redeviennent de simples nouvelles.
-      if (weekOf(u).left <= 0 && !duelRows.some((d: any) => d.challenger_id === u.id || d.opponent_id === u.id)) {
+      if (!out && weekOf(u).left <= 0 && !duelRows.some((d: any) => d.challenger_id === u.id || d.opponent_id === u.id)) {
         if (dry) whyOf.set(u.id, `${whyOf.get(u.id)}, semaine déjà tenue`);
         continue;
       }
@@ -595,12 +608,15 @@ Deno.serve(async (req) => {
     const wk = weekOf(u);
     // Semaine tenue : plus de rappel jusqu'au lundi (un duel en cours garde le sien).
     // Arrivé à sa salle : le rendez-vous part quand même (séance en plus, il est là pour s'entraîner).
-    if (wk.left <= 0 && !duelText && !m.arrived_at) { done.push({ user_id: u.id, day: m.day, skipped: 'week_done' }); continue; }
+    const flameNow = flameOut(u.id) ? flameOf.get(u.id)!.flame : 0;
+    if (wk.left <= 0 && !duelText && !m.arrived_at && !flameNow) { done.push({ user_id: u.id, day: m.day, skipped: 'week_done' }); continue; }
     // Arrivé à sa salle (rdv_arrive) : « Tu es à la salle. Léa et Tom ont déjà posté. Ta photo du jour ? » passe devant tout.
     const gym = m.arrived_at ? { title: t.rdvGymTitle, body: [social, t.rdvGymBody].filter(Boolean).join(' ') } : null;
-    const atRisk = !gym && !duelText && session && wk.left > 0 && wk.left >= wk.daysLeft;
+    // La flamme qui s'éteint ce soir passe juste après la salle : c'est ce qu'on risque de perdre aujourd'hui.
+    const flameText = !gym && flameNow ? { title: fill(t.flameOutTitle, { n: flameNow }), body: [t.flameOutBody, social].filter(Boolean).join(' ') } : null;
+    const atRisk = !gym && !flameText && !duelText && session && wk.left > 0 && wk.left >= wk.daysLeft;
     const atStake = atRisk && wk.weeks >= 2;
-    const enc = !gym && !duelText && !atRisk && session ? encouragementFor(u, L.day) : null;
+    const enc = !gym && !flameText && !duelText && !atRisk && session ? encouragementFor(u, L.day) : null;
     // Le journal des encouragements n'est écrit que si la notification part vraiment (plus bas).
     const encLog = enc ? { user_id: u.id as string, kind: enc.kind, ref: enc.ref } : null;
     const riskText = atRisk ? {
@@ -608,7 +624,7 @@ Deno.serve(async (req) => {
       title: atStake ? fill(t.dailyStreakTitle, { n: wk.weeks }) : t.weekRiskTitle,
       body: [wk.left === 1 ? t.weekRiskBodyOne : fill(t.weekRiskBody, { n: wk.left }), social].filter(Boolean).join(' '),
     } : null;
-    const special = gym || duelText || enc || riskText;
+    const special = gym || flameText || duelText || enc || riskText;
     const title = special ? special.title : session ? t.momentSessionTitle : t.momentRecoveryTitle;
     const body = special ? special.body : [line, social].filter(Boolean).join(' ');
     // La carte du jour : 15 minutes sur l'écran verrouillé (jamais au-delà de minuit), si l'iPhone a donné son jeton et
@@ -626,7 +642,7 @@ Deno.serve(async (req) => {
     const updated = wantsCard && !dry ? await updateRunningWeekCard(u.id, card) : null;
     const carded = updated !== null ? updated
       : wantsCard && !dry && await startWeekCard({ userId: u.id, token: cardToken!, lang, ...card, remaining: t.cardRemaining });
-    const kind = gym ? 'salle' : duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
+    const kind = gym ? 'salle' : flameText ? 'flamme' : duelText ? 'duel' : enc?.kind ?? (atRisk ? 'semaine en jeu' : m.kind);
     if (dry) pushes.push({ _who: u.full_name, _kind: `${kind}, ${wantsCard ? 'carte' : u.push_token ? 'notification' : 'rien'}, reste ${wk.left}`, title, body });
     // Carte acceptée par Apple : son alerte suffit, le moment est réglé. Sans jeton classique et sans carte : rien à envoyer.
     else if (carded) { if (encLog) logs.push(encLog); done.push({ user_id: u.id, day: m.day, skipped: null }); }

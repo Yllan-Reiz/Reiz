@@ -26,6 +26,7 @@ import { JourneyModal } from './JourneyModal';
 import { lateLabel, ON_TIME_MIN } from '../lib/moment';
 import { FloatingEmoji, nextFloatId } from './FloatingEmoji';
 import { FlameBadge } from './FlameBadge';
+import { FlameCount, FlameSheet } from './FlameCount';
 import { WithSeal } from './Ambassador';
 import { getMe } from '../lib/me';
 import { t, tp, unitLabel, dirIcon } from '../i18n';
@@ -299,6 +300,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
 
   const [storyData, setStoryData] = useState<StoryData | null>(null);
   const [journeyOpen, setJourneyOpen] = useState(false);
+  const [flameOpen, setFlameOpen] = useState(false);
   // Légende modifiable 5 minutes après l'envoi.
   const [caption, setCaption] = useState(u.caption);
   useEffect(() => { setCaption(u.caption); }, [u.caption]);
@@ -390,7 +392,8 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       {avatarUrl
         ? <CachedImage uri={avatarUrl} style={s.avImg} />
         : <View style={s.av}><Text style={s.avText}>{initial}</Text></View>}
-      <FlameBadge userId={u.user_id} size={44} />
+      {/* Maquette du 12/12 : la flamme passe à côté du prénom, avec son chiffre. */}
+      {!FEATURES.flameCount && <FlameBadge userId={u.user_id} size={44} />}
     </TouchableOpacity>
   );
   // Séance en duo : une vraie ligne cliquable (petits visages + « avec Eden et
@@ -542,7 +545,16 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       <View style={s.brHeader}>
         {avatar}
         <View style={s.cardMeta}>
-          <WithSeal userId={u.user_id} size={14}><Text style={s.cardName} onPress={openAuthor} suppressHighlighting numberOfLines={1}>{uname}{closeAuthor ? ' ★' : ''}</Text></WithSeal>
+          {FEATURES.flameCount ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={{ flexShrink: 1 }}>
+                <WithSeal userId={u.user_id} size={14}><Text style={s.cardName} onPress={openAuthor} suppressHighlighting numberOfLines={1}>{uname}{closeAuthor ? ' ★' : ''}</Text></WithSeal>
+              </View>
+              <FlameCount userId={u.user_id} size={13} onPress={() => setFlameOpen(true)} />
+            </View>
+          ) : (
+            <WithSeal userId={u.user_id} size={14}><Text style={s.cardName} onPress={openAuthor} suppressHighlighting numberOfLines={1}>{uname}{closeAuthor ? ' ★' : ''}</Text></WithSeal>
+          )}
           <Text style={s.brSub} numberOfLines={1}>
             {u.objectives?.title && caption?.trim().toLowerCase() !== u.objectives.title.trim().toLowerCase() ? `${u.objectives.title.trim()} · ` : ''}{timeAgo(u.created_at, true)}
             {u.objectives?.visibility === 'close' ? `  ★ ${t('vis.close')}` : ''}
@@ -693,6 +705,9 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       </Modal>
       {journeyOpen && u.objective_id && (
         <JourneyModal objectiveId={u.objective_id} own={u.user_id === currentUserId} ownerName={uname} from="feed" onClose={() => setJourneyOpen(false)} />
+      )}
+      {flameOpen && (
+        <FlameSheet visible userId={u.user_id} own={u.user_id === currentUserId} name={uname.split(' ')[0]} onClose={() => setFlameOpen(false)} />
       )}
       {/* Qui a réagi */}
       <Modal visible={showReactors} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowReactors(false)}>

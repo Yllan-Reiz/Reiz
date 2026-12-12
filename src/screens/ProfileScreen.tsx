@@ -35,6 +35,8 @@ import { forgetPushToken } from '../lib/notifications';
 import { t, tp, formatDate } from '../i18n';
 import { mark } from '../lib/perf';
 import { FEATURES } from '../lib/features';
+import { FlameMark, FlameSheet } from '../components/FlameCount';
+import { flameTier, useFlameCount } from '../lib/flameCount';
 import { useScreenActive } from '../lib/screenActive';
 
 type ProfileSnapshot = {
@@ -77,6 +79,9 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
   const [viewing, setViewing] = useState<{ u: Update; meta: FeedMeta } | null>(null);
   // Fenêtre « Amis » (liste cliquable) ou « Cercle proche » (étoiles).
   const [peopleMode, setPeopleMode] = useState<'friends' | 'close' | null>(null);
+  // Maquette de la flamme qui compte (12/12, FEATURES.flameCount).
+  const flameN = useFlameCount(userId);
+  const [flameOpen, setFlameOpen] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsView, setSettingsView] = useState<'root' | 'presence'>('root');
   // Objectif en cours de modification (feuille).
@@ -393,10 +398,13 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
             <SportBadge sport={profile?.sport} editable onChange={changeSport} />
 
             <StatBubble items={[
-              { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
+              FEATURES.flameCount
+                ? { value: String(flameN), label: t('flame.stat'), icon: flameN > 0 ? <FlameMark tier={flameTier(flameN)} size={26} /> : undefined, onPress: () => setFlameOpen(true) }
+                : { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
               { value: String(posts.length), label: t('profile.posts') },
               { value: String(friendCount), label: tp('profile.friends', friendCount), onPress: () => setPeopleMode('friends') },
             ]} />
+            {flameOpen && <FlameSheet visible userId={userId} own onClose={() => setFlameOpen(false)} />}
           </ProfileHero>
 
           {/* === À propos : bulle de verre (bio + tags) === */}

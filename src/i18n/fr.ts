@@ -1654,6 +1654,18 @@ export const fr = {
     word3: "AVANCER",
   },
   // Le rendez-vous (11/12/2026, phase 55) : l'heure et les jours appris, la petite question, la salle retenue.
+  flame: {
+    stat: 'Flamme',
+    mine: 'Ta flamme',
+    of: 'La flamme de {name}',
+    sessions: { one: "séance d'affilée", other: "séances d'affilée" },
+    next: { one: 'Encore {count} séance pour la flamme suivante', other: 'Encore {count} séances pour la flamme suivante' },
+    top: 'Tu as la plus grande flamme',
+    none: 'Pas encore de flamme',
+    rule: "3 jours sans poster d'affilée, c'est permis. Le 4e, la flamme s'éteint et repart de zéro.",
+    ok: 'OK',
+    a11y: { one: "{count} séance d'affilée", other: "{count} séances d'affilée" },
+  },
   rendezVous: {
     label: "TON RENDEZ-VOUS",
     slotTitle: "Tu t'entraînes plutôt…",
