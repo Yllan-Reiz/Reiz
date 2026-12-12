@@ -43,6 +43,11 @@ Nouveau depuis le build 22 (commits `0b0299a` à `c6e0c8a`, plus la carte en rel
    Base : `supabase/phase55-rendez-vous.sql`.
 8. **Sport sans photo** : la pastille du sport (profil, amis) montre le mot seul, plus la petite photo
    (`SPORT_PHOTO` en tête de `SportBadge.tsx`).
+9. **La flamme qui compte** (12/12, `2c5dc38`, interrupteur `flameCount`) : séances d'affilée, 6 flammes de 5 à 100,
+   3 jours sans poster permis.
+10. **Objectif course** (12/12, `474cd01` et `3e697ce`, interrupteurs `raceGoal` et `raceIntro`) : « courir 10 km en
+    moins de 50 min » donne 3 sorties par semaine et l'épreuve visée ; chaque post peut noter km et temps ; page
+    montrée une fois aux coureurs. Base : `phase57-course.sql` (appliquée le 12/12).
 
 ## La version
 
@@ -97,6 +102,8 @@ Invite tes amis en un clic.
 Nouvelle carte d'invitation : ton ami scanne le code ou touche le lien, et vous êtes amis tout de suite.
 Entre avec ta promo ou ton club : un seul lien, et tu retrouves tout le groupe.
 Ton rendez-vous : Reiz apprend l'heure où tu t'entraînes et te fait signe juste avant, avec les posts de tes amis.
+Ta flamme compte tes séances d'affilée.
+Pour la course : vise un 10 km, un semi ou un marathon, et toutes tes sorties comptent.
 Quand tes amis ont posté leur séance, tu le sais.
 Les notifications ouvrent la bonne page, même quand l'app est fermée.
 
@@ -107,6 +114,8 @@ Invite your friends in one tap.
 New invite card: your friend scans the code or taps the link, and you're friends right away.
 Join with your class or your club: one link, and the whole group is there.
 Your time: Reiz learns when you train and nudges you just before, with your friends' posts.
+Your flame counts your workouts in a row.
+For runners: aim for a 10K, a half or a marathon, and every run counts.
 When your friends post their workout, you know.
 Notifications open the right page, even when the app is closed.
 
@@ -117,6 +126,8 @@ Invita a tus amigos con un toque.
 Nueva tarjeta de invitación: tu amigo escanea el código o toca el enlace, y ya sois amigos.
 Entra con tu promo o tu club: un solo enlace y tienes a todo el grupo.
 Tu cita: Reiz aprende a qué hora entrenas y te avisa justo antes, con las publicaciones de tus amigos.
+Tu llama cuenta tus sesiones seguidas.
+Para correr: apunta a un 10K, una media o un maratón, y todas tus salidas cuentan.
 Cuando tus amigos publican su sesión, te enteras.
 Las notificaciones abren la página correcta, incluso con la app cerrada.
 
@@ -127,6 +138,8 @@ Invita a tus amigos con un toque.
 Nueva tarjeta de invitación: tu amigo escanea el código o toca el enlace, y ya son amigos.
 Entra con tu generación o tu club: un solo enlace y tienes a todo el grupo.
 Tu cita: Reiz aprende a qué hora entrenas y te avisa justo antes, con las publicaciones de tus amigos.
+Tu llama cuenta tus sesiones seguidas.
+Para correr: apunta a un 10K, un medio maratón o un maratón, y todas tus salidas cuentan.
 Cuando tus amigos publican su sesión, te enteras.
 Las notificaciones abren la página correcta, incluso con la app cerrada.
 
@@ -137,5 +150,7 @@ Hébreu :
 כרטיס הזמנה חדש: החבר שלכם סורק את הקוד או לוחץ על הקישור, ואתם חברים מיד.
 הצטרפו עם המחזור או המועדון שלכם: קישור אחד, וכל הקבוצה איתכם.
 הזמן שלכם: Reiz לומדת מתי אתם מתאמנים ומזכירה לכם רגע לפני, עם הפוסטים של החברים.
+הלהבה שלכם סופרת את האימונים ברצף.
+לרצים: כוונו ל-10 ק"מ, לחצי מרתון או למרתון, וכל ריצה נחשבת.
 כשהחברים שלכם מפרסמים את האימון שלהם, אתם יודעים.
 ההתראות פותחות את הדף הנכון, גם כשהאפליקציה סגורה.
