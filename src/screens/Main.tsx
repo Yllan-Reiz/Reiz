@@ -53,7 +53,7 @@ import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
 import { loadCircleWeek, type CircleWeek } from '../lib/circleWeek';
 import { CircleWeekPill, CircleWeekBoard } from '../components/CircleWeek';
 import { ChallengeCard, ChallengeBoard } from '../components/PromoChallenge';
-import { RdvSlotCard, GymAskCard } from '../components/RendezVous';
+import { RdvSlotCard, GymAskCard, GymAskModal } from '../components/RendezVous';
 import { loadChallenge, type Challenge } from '../lib/challenge';
 import { DiscoverFeed } from '../components/DiscoverFeed';
 import { healMyBlurhashes } from '../lib/blurhash';
@@ -232,6 +232,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   }, [feedFocused]);
   // Demande de notifications au bon moment (1.6, NotifNudge) : en fermant l'Activité, ou juste après un post.
   const [notifReason, setNotifReason] = useState<NotifNudgeReason | null>(null);
+  // « Tu es à ta salle là ? » en fenêtre (FEATURES.gymAskPopup) : tant qu'elle est ouverte, la demande de notifications attend.
+  const [gymAskOpen, setGymAskOpen] = useState(false);
   const askNotifs = useCallback((reason: NotifNudgeReason, delay: number) => {
     if (!FEATURES.notifAskInContext) return;
     setTimeout(() => setNotifReason(r => r ?? reason), delay);
@@ -768,7 +770,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               {!!challenge && <ChallengeCard data={challenge} onOpen={() => setShowChallenge(true)} />}
               {/* Le rendez-vous (phase 55) : « Tu es à ta salle là ? » juste après un post (iPhone), et une fois
                   « Tu t'entraînes plutôt… » pour ceux dont les heures bougent trop. Rien tant que la base n'est pas prête. */}
-              {FEATURES.rendezVous && !!userId && <GymAskCard userId={userId} reloadKey={winsKey + feedFocusKey} />}
+              {FEATURES.rendezVous && !FEATURES.gymAskPopup && !!userId && <GymAskCard userId={userId} reloadKey={winsKey + feedFocusKey} />}
               {FEATURES.rendezVous && <RdvSlotCard reloadKey={feedFocusKey} />}
               {/* 1.3 : moins de 3 amis, l'invitation passe devant (elle disparaît à 3). */}
               {/* 1.4 : aucun ami, le fil n'est jamais vide : ta semaine et l'invitation en un geste. */}
@@ -888,7 +890,16 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       />
       <JourneyModal objectiveId={journeyId} own from="bilan" onClose={() => setJourneyId(null)} />
       {/* Jamais par-dessus le bilan d'un objectif fini ou la création d'objectif : la demande attend son tour. */}
-      <NotifNudge userId={userId} reason={bilan || showCreateModal || firstObj || journeyId || profileOpen ? null : notifReason} onDone={() => setNotifReason(null)} />
+      <NotifNudge userId={userId} reason={bilan || showCreateModal || firstObj || journeyId || profileOpen || gymAskOpen ? null : notifReason} onDone={() => setNotifReason(null)} />
+      {/* « Tu es à ta salle là ? » au milieu de l'écran, sur le fil seulement, quand aucune autre fenêtre n'est ouverte. */}
+      {FEATURES.rendezVous && FEATURES.gymAskPopup && !!userId && (
+        <GymAskModal
+          userId={userId}
+          reloadKey={winsKey + feedFocusKey}
+          blocked={!!(tab !== 'feed' || !feedFocused || bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing)}
+          onOpenChange={setGymAskOpen}
+        />
+      )}
 
       <View {...underLayer(profileOpen)} style={[s.header, { paddingTop: insets.top + 6 }, tab === 'profile' && { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 }]}>
         {/* Sur le profil, l'en-tête flotte par-dessus la photo : un fondu noir derrière

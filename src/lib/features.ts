@@ -237,6 +237,9 @@ export const FEATURES = {
    *  serveur (sans la position) et le rendez-vous part 15 minutes après. Le code natif est déjà dans le build (la même
    *  détection que « Je suis à la salle », rangée le 05/11). ANDROID : rien, le rendez-vous appris seulement. */
   rendezVousGym: Platform.OS === 'ios',
+  /** « Tu es à ta salle là ? » en fenêtre au milieu de l'écran (15/12/2026, demande de Yllan : « en haut du fil, ça se
+   *  voit pas trop »). false = l'ancienne carte en haut du fil (GymAskCard), restée telle quelle. */
+  gymAskPopup: true,
   /** La flamme qui compte (12/12/2026, demande de Yllan : « un chiffre qui augmente quand on continue de poster,
    *  comme sur Snapchat », et six flammes qui changent aux paliers 5, 15, 25, 50, 75, 100). Séances d'affilée, 3 jours
    *  sans poster permis (src/lib/flameCount.ts, base : phase56-flamme.sql). false = l'ancienne flamme rouge. */

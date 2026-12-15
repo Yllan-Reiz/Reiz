@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking, Modal, Pressable, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GlassCard } from './GlassSurface';
@@ -139,6 +139,106 @@ export function GymAskCard({ userId, reloadKey }: { userId: string; reloadKey?: 
     </View>
   );
 }
+
+/** « Tu es à ta salle là ? » en fenêtre au milieu de l'écran (15/12/2026, FEATURES.gymAskPopup) : mêmes règles que la
+ *  carte (iPhone, 45 minutes après un post, une fois par jour, 3 fois en tout). Elle attend que rien d'autre ne soit
+ *  ouvert (`blocked`) et prévient Main quand elle est à l'écran, pour que la demande de notifications ne passe pas
+ *  par-dessus. Toucher à côté vaut « Pas ici ». */
+export function GymAskModal({ userId, reloadKey, blocked, onOpenChange }: { userId: string; reloadKey?: number; blocked: boolean; onOpenChange?: (open: boolean) => void }) {
+  const [eligible, setEligible] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<'ask' | 'busy' | 'saved'>('ask');
+  const scale = useRef(new Animated.Value(0.94)).current;
+
+  useEffect(() => {
+    if (!GYM_SUPPORTED || open || state !== 'ask') return;
+    let alive = true;
+    (async () => {
+      const { data } = await supabase.from('updates').select('created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const ok = await shouldAskGym((await loadRdv()).ready, (data as any)?.created_at ?? null);
+      if (alive) setEligible(ok);
+    })().catch(() => {});
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, reloadKey]);
+
+  // Un court temps une fois le fil affiché (la demande de notifications d'après-post a le temps de se décider).
+  useEffect(() => {
+    if (!eligible || blocked || open) return;
+    const id = setTimeout(() => {
+      setOpen(true);
+      track('rdv_gym', { answer: 'view', from: 'popup' }, 'feed');
+    }, 2500);
+    return () => clearTimeout(id);
+  }, [eligible, blocked, open]);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+    if (open) { scale.setValue(0.94); Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 18, bounciness: 4 }).start(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const close = () => { setOpen(false); setEligible(false); };
+  const yes = async () => {
+    Haptics.selectionAsync().catch(() => {});
+    setState('busy');
+    const r = await rememberGymHere();
+    track('rdv_gym', { answer: 'yes', result: r, from: 'popup' }, 'feed');
+    if (r === 'ok' || r === 'need_always') {
+      setState('saved');
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      setTimeout(close, 2800);
+    } else setState('ask');
+    // L'alerte iOS ne s'affiche pas par-dessus une fenêtre ouverte : elle attend que la nôtre soit fermée.
+    if (r === 'need_always') setTimeout(() => gymAlert(r), 3200);
+    else if (r !== 'ok') { close(); setTimeout(() => gymAlert(r), 400); }
+  };
+  const no = () => {
+    if (state === 'busy') return;
+    if (state === 'ask') { track('rdv_gym', { answer: 'no', from: 'popup' }, 'feed'); gymAsked(); }
+    close();
+  };
+
+  return (
+    <Modal visible={open} transparent animationType="fade" onRequestClose={no}>
+      <Pressable style={pop.backdrop} onPress={no} accessibilityLabel={t('rendezVous.gymNo')}>
+        <Animated.View style={[pop.card, { transform: [{ scale }] }]}>
+          <Pressable onPress={() => {}}>
+            <View style={pop.icon}>
+              <Ionicons name="location" size={26} color="#000" />
+            </View>
+            <Text style={pop.title} maxFontSizeMultiplier={1.2}>{t('rendezVous.gymTitle')}</Text>
+            {state === 'saved' ? (
+              <Text style={pop.sub} maxFontSizeMultiplier={1.3}>{t('rendezVous.gymSaved')}</Text>
+            ) : (
+              <>
+                <Text style={pop.sub} maxFontSizeMultiplier={1.3}>{t('rendezVous.gymSub')}</Text>
+                <TouchableOpacity onPress={yes} disabled={state === 'busy'} activeOpacity={0.85} style={[pop.primary, state === 'busy' && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={t('rendezVous.gymYes')}>
+                  {state === 'busy' ? <ActivityIndicator color="#000" /> : <Text style={pop.primaryText} maxFontSizeMultiplier={1.2}>{t('rendezVous.gymYes')}</Text>}
+                </TouchableOpacity>
+                <TouchableOpacity onPress={no} disabled={state === 'busy'} style={pop.secondary} accessibilityRole="button" accessibilityLabel={t('rendezVous.gymNo')}>
+                  <Text style={pop.secondaryText} maxFontSizeMultiplier={1.2}>{t('rendezVous.gymNo')}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </Pressable>
+        </Animated.View>
+      </Pressable>
+    </Modal>
+  );
+}
+
+const pop = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  card: { width: '100%', maxWidth: 380, backgroundColor: '#141414', borderRadius: 32, padding: 24, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  icon: { width: 52, height: 52, borderRadius: 16, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  title: { color: '#fff', fontSize: 26, lineHeight: 30, fontFamily: F.black, letterSpacing: -0.8, marginTop: 18 },
+  sub: { color: 'rgba(255,255,255,0.65)', fontSize: 15, lineHeight: 22, fontFamily: F.regular, marginTop: 8 },
+  primary: { backgroundColor: '#fff', borderRadius: 27, minHeight: 54, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+  primaryText: { color: '#000', fontSize: 17, fontFamily: F.extrabold },
+  secondary: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  secondaryText: { color: 'rgba(255,255,255,0.6)', fontSize: 15, fontFamily: F.semibold },
+});
 
 /** La ligne de Réglages : rien tant que la phase 55 n'est pas en place. */
 export function useRdv(visible: boolean) {
