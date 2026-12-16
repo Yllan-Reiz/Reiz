@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Image, Modal, TouchableOpacity, Animated, Share, StyleSheet, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, Animated, Share, StyleSheet, Platform, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -8,6 +8,7 @@ import * as Haptics from 'expo-haptics';
 import { GlassSurface, ANDROID_BLUR_METHOD } from './GlassSurface';
 import { InviteCard, shareInviteCard, clipboard, CARD_LOOK } from './InviteCard';
 import { TiltCard } from './TiltCard';
+import { CachedImage } from './CachedImage';
 import { APP_STORE_URL } from '../constants';
 import { currentUser } from '../lib/supabase';
 import { currentInviteLink, myInviteLink, shareInvite, type InviteChannel } from '../lib/invites';
@@ -94,7 +95,7 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
   const actions: { label: string; icon: any; bg: string; gradient?: readonly [string, string, string]; onPress: () => void }[] = [
     { label: 'Instagram', icon: 'logo-instagram', bg: '#d62976', gradient: ['#feda75', '#d62976', '#4f5bd5'], onPress: shareInstagram },
     { label: 'WhatsApp', icon: 'logo-whatsapp', bg: '#25D366', onPress: () => send('whatsapp') },
-    { label: 'Messages', icon: 'chatbubble', bg: '#34C759', onPress: () => send('sms') },
+    { label: t('shareSheet.messages'), icon: 'chatbubble', bg: '#34C759', onPress: () => send('sms') },
     { label: t('story.copy'), icon: 'link', bg: 'rgba(255,255,255,0.14)', onPress: () => copy() },
     { label: t('common.more'), icon: 'share-outline', bg: 'rgba(255,255,255,0.14)', onPress: () => send('share') },
   ];
@@ -103,7 +104,7 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
     <Modal visible={visible} animationType="fade" presentationStyle="overFullScreen" transparent onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
         {/* Fond : ta photo floutée. Carte Reiz (CARD_LOOK) : presque noire, la photo n'est plus qu'une lueur derrière la carte. */}
-        {avatar ? <Image source={{ uri: avatar }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={Platform.OS === 'ios' ? 0 : 20} /> : null}
+        {avatar ? <CachedImage uri={avatar} style={StyleSheet.absoluteFill} blurRadius={Platform.OS === 'ios' ? 0 : 20} /> : null}
         <BlurView intensity={80} tint="dark" experimentalBlurMethod={ANDROID_BLUR_METHOD} style={StyleSheet.absoluteFill} />
         <LinearGradient colors={CARD_LOOK === 'reiz' ? ['rgba(10,10,10,0.78)', 'rgba(10,10,10,0.94)'] : ['rgba(10,10,10,0.35)', 'rgba(10,10,10,0.7)']} style={StyleSheet.absoluteFill} />
 

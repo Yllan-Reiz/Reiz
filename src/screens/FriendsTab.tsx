@@ -15,6 +15,7 @@ import { GlassSurface } from '../components/GlassSurface';
 import * as Haptics from 'expo-haptics';
 import { Friend, PendingRequest, SentRequest } from '../lib/types';
 import { track } from '../lib/track';
+import { getMe, setMe } from '../lib/me';
 import { myInviteLink, currentInviteLink } from '../lib/invites';
 import { APP_STORE_URL, GUTTER, navClearance, GLASS_FRIENDS } from '../constants';
 import { FriendsGlassView } from '../components/FriendsGlassView';
@@ -64,7 +65,8 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
   // chargement (avant le 25/10/2026, elles lisaient une liste encore vide).
   const blockedReady = useRef<Promise<Set<string>>>(Promise.resolve(new Set()));
   const [myUsername, setMyUsername] = useState<string | null>(null);
-  const [myName, setMyName] = useState('');
+  // Mon prénom et ma photo : ceux que le fil connaît déjà (lib/me), pour une carte d'invitation complète dès l'ouverture.
+  const [myName, setMyName] = useState(() => getMe().name || '');
   // Mon lien d'invitation personnel (le même qu'à l'accueil et que le QR code), pour l'ancien partage en texte.
   const [myLink, setMyLink] = useState<string>(() => currentInviteLink() ?? APP_STORE_URL);
   useEffect(() => {
@@ -73,7 +75,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     myInviteLink(currentUserId).then(l => { if (alive) setMyLink(l.link); }).catch(() => {});
     return () => { alive = false; };
   }, [currentUserId]);
-  const [myAvatar, setMyAvatar] = useState<string | null>(null);
+  const [myAvatar, setMyAvatar] = useState<string | null>(() => getMe().avatar);
   // La carte de partage façon BeReal (QR code, copier, WhatsApp, Messages).
   const [shareOpen, setShareOpen] = useState(false);
   // Demandes envoyées depuis les recommandations : le bouton passe à « Envoyé ».
@@ -116,6 +118,24 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     } catch {}
   };
 
+  // Mon profil (pseudo, prénom, photo) : lu à l'ouverture de l'onglet, et relu à chaque ouverture de la carte
+  // d'invitation, pour qu'une photo changée depuis apparaisse (avant, elle n'était lue qu'une fois).
+  const loadMe = (uid: string) => {
+    supabase.from('users').select('username, full_name, avatar_url').eq('id', uid).single()
+      .then(async ({ data }) => {
+        if (!data) return;
+        setMyUsername(data.username); setMyName(data.full_name || '');
+        const url = data.avatar_url ? await signOne(data.avatar_url).catch(() => undefined) : null;
+        if (url === undefined) return; // réseau : on garde la photo affichée
+        setMyAvatar(url);
+        setMe({ avatar: url, name: data.full_name || null });
+      }, () => {});
+  };
+  useEffect(() => {
+    if (shareOpen && currentUserId) loadMe(currentUserId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareOpen]);
+
   useEffect(() => {
     const init = async () => {
       // Amis déjà vus : affichés tout de suite depuis la mémoire du téléphone, puis mis à jour en silence.
@@ -130,12 +150,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
       const user = await currentUser();
       if (user) {
         setCurrentUserId(user.id);
-        supabase.from('users').select('username, full_name, avatar_url').eq('id', user.id).single()
-          .then(async ({ data }) => {
-            if (!data) return;
-            setMyUsername(data.username); setMyName(data.full_name || '');
-            if (data.avatar_url) setMyAvatar(await signOne(data.avatar_url).catch(() => null));
-          });
+        loadMe(user.id);
         // Objectif le plus récent non privé → personnalise le message d'invitation.
         supabase.from('objectives').select('emoji, title, visibility').eq('user_id', user.id).order('created_at', { ascending: false }).limit(5)
           .then(({ data }) => {
@@ -383,11 +398,22 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     markSent(receiverId);
   };
 
-  const acceptRequest = async (friendshipId: string) => {
-    const { error } = await supabase.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId);
-    if (!error) track('friend_answer', { from: 'friends', accept: true }, 'friends');
-    if (currentUserId) fetchFriends(currentUserId);
+  // Une réponse à la fois par demande (double appui), et une erreur dite au lieu d'une liste revenue pareille.
+  const answering = useRef(new Set<string>());
+  const answerOnce = async (friendshipId: string, run: () => PromiseLike<{ error: any }>, onOk: () => void) => {
+    if (answering.current.has(friendshipId)) return;
+    answering.current.add(friendshipId);
+    try {
+      const { error } = await run();
+      if (error) { Alert.alert(t('common.error'), frError(error)); return; }
+      onOk();
+      if (currentUserId) fetchFriends(currentUserId);
+    } finally { answering.current.delete(friendshipId); }
   };
+
+  const acceptRequest = (friendshipId: string) => answerOnce(friendshipId,
+    () => supabase.from('friendships').update({ status: 'accepted' }).eq('id', friendshipId),
+    () => track('friend_answer', { from: 'friends', accept: true }, 'friends'));
 
   // Relancer, dans l'app (31/10/2026, avant : la feuille de partage d'iOS, retirée à la demande de Yllan) : l'ami reçoit
   // « X attend toujours ta réponse 👋 » (friend_request_remind, phase 30), au plus une fois tous les 2 jours par demande.
@@ -432,19 +458,15 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     ]);
   };
 
-  const declineRequest = async (friendshipId: string) => {
-    const { error } = await supabase.from('friendships').delete().eq('id', friendshipId);
-    if (!error) track('friend_answer', { from: 'friends', accept: false }, 'friends');
-    if (currentUserId) fetchFriends(currentUserId);
-  };
+  const declineRequest = (friendshipId: string) => answerOnce(friendshipId,
+    () => supabase.from('friendships').delete().eq('id', friendshipId),
+    () => track('friend_answer', { from: 'friends', accept: false }, 'friends'));
 
   const removeFriend = async (friendshipId: string, friendName: string) => {
     Alert.alert(t('common.delete'), t('friends.removeConfirm', { name: friendName }), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('common.delete'), style: 'destructive', onPress: async () => {
-        await supabase.from('friendships').delete().eq('id', friendshipId);
-        if (currentUserId) fetchFriends(currentUserId);
-      }}
+      { text: t('common.delete'), style: 'destructive', onPress: () => { answerOnce(friendshipId,
+        () => supabase.from('friendships').delete().eq('id', friendshipId), () => {}); }}
     ]);
   };
 

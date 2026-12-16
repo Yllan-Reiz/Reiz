@@ -15,7 +15,7 @@ import { t } from '../i18n';
 // Le bouton ouvre la création d'objectif. Les autres membres ne la voient jamais.
 // Retour arrière : FEATURES.raceIntro à false.
 
-const RUN = /\b(cour(ir|se|s)|run(ning)?|footing|jogging|trail|semi|marathon|10\s?k)\b|\d+(?:[.,]\d+)?\s*km\b/i;
+const RUN = /\b(cour(ir|se)|run(ning)?|footing|jogging|trail|semi|marathon|10\s?k)\b|\d+(?:[.,]\d+)?\s*km\b/i;
 
 type Goal = { title: string; unit?: string | null; is_completed?: boolean | null };
 
@@ -24,7 +24,7 @@ export function isRunner(goals: Goal[]): boolean {
   return goals.some(g => !g.is_completed && (g.unit === 'km' || RUN.test(g.title || '')));
 }
 
-export function RaceIntroModal({ userId, goals, ready, blocked, onCreate }: {
+export function RaceIntroModal({ userId, goals, ready, blocked, onCreate, onOpenChange }: {
   userId: string | null;
   goals: Goal[];
   /** Les objectifs sont chargés (pas seulement le cache vide du démarrage). */
@@ -32,9 +32,17 @@ export function RaceIntroModal({ userId, goals, ready, blocked, onCreate }: {
   /** Une autre fenêtre est ouverte : la page attend son tour. */
   blocked: boolean;
   onCreate: () => void;
+  /** La page est à l'écran : les autres fenêtres (notifications, question de la salle) attendent. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [due, setDue] = useState(false);
+  // Une fois affichée, la page reste : `blocked` ne compte qu'avant (audit du 16/12 : la demande de notifications
+  // de l'ouverture, 3 s après, la faisait redescendre, et iOS pouvait ensuite refuser de la remontrer).
+  const [shown, setShown] = useState(false);
+  const visible = due && (shown || !blocked);
+  useEffect(() => { if (visible) setShown(true); }, [visible]);
+  useEffect(() => { onOpenChange?.(visible); }, [visible, onOpenChange]);
   const checked = useRef(false);
   const key = `reiz.raceIntro.${userId}`;
 
@@ -68,7 +76,7 @@ export function RaceIntroModal({ userId, goals, ready, blocked, onCreate }: {
   ];
 
   return (
-    <Modal visible={due && !blocked} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => finish(false)}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => finish(false)}>
       <View style={{ flex: 1, backgroundColor: '#0a0a0a' }}>
         <ScrollView contentContainerStyle={{ padding: 24, paddingTop: 32, paddingBottom: 200 }} showsVerticalScrollIndicator={false}>
           <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 11, fontFamily: F.bold, letterSpacing: 1.5 }}>{t('raceIntro.label')}</Text>

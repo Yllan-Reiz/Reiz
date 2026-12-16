@@ -31,7 +31,9 @@ export type RankedGroup = ChallengeGroup & { rank: number; value: number; avg: n
 export async function loadChallenge(): Promise<Challenge | null> {
   if (!FEATURES.promoChallenge) return null;
   const { data, error } = await supabase.rpc('challenge_board');
-  if (error || !data) return null;
+  // Réseau faible : on lève l'erreur, l'appelant garde la carte qu'il avait au lieu de la faire disparaître.
+  if (error) throw error;
+  if (!data) return null;
   const d = data as Record<string, any>;
   if (!Array.isArray(d.groups) || d.groups.length === 0) return null;
   return {

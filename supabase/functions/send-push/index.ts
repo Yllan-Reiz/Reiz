@@ -215,14 +215,20 @@ type RdvState = { mode: 'plain' } | { mode: 'hold' } | { mode: 'after'; first: b
 /** Où en est celui qui reçoit par rapport à son rendez-vous du jour (voir RENDEZ_VOUS). */
 async function rdvState(recipientId: string, notificationId: string, actorId: string | null, actorName: string,
   clock: { midnightISO: string; day: string }): Promise<RdvState> {
-  const { data: moment, error: momentError } = await supabase.from('moments').select('sent_at, skipped')
+  const { data: moment, error: momentError } = await supabase.from('moments').select('sent_at, skipped, at')
     .eq('user_id', recipientId).eq('day', clock.day).limit(1).maybeSingle();
   if (momentError || !moment || (moment as any).skipped === 'week_done') return { mode: 'plain' };
   const { count: mine, error } = await supabase.from('updates').select('id', { count: 'exact', head: true })
     .eq('user_id', recipientId).gte('created_at', clock.midnightISO);
   if (error || (mine || 0) > 0) return { mode: 'plain' };
   const sentAt = (moment as any).sent_at as string | null;
-  if (!sentAt) return { mode: 'hold' };
+  // Retenu seulement si le rendez-vous doit encore partir (30 minutes de marge pour le passage de notify-moment). Audit
+  // du 16/12 : un rendez-vous que notify-moment ne traite pas (plus aucun objectif en cours) n'avait jamais de sent_at,
+  // et plus aucun post d'ami ne sonnait chez cette personne jusqu'à minuit.
+  if (!sentAt) {
+    const at = Date.parse((moment as any).at ?? '');
+    return Number.isFinite(at) && at > Date.now() - 30 * 60 * 1000 ? { mode: 'hold' } : { mode: 'plain' };
+  }
   const { count: rang } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
     .eq('recipient_id', recipientId).eq('type', 'friend_post').neq('id', notificationId).gte('pushed_at', sentAt);
   const names = await friendsPostedToday(recipientId, actorId, actorName, clock);

@@ -11,6 +11,7 @@ import {
 import { F } from '../styles';
 import { t } from '../i18n';
 import { track } from '../lib/track';
+import { changelogUnseen } from '../lib/changelog';
 
 // Le rendez-vous (11/12/2026, phase 55), ce qu'on en voit : deux petites cartes du fil et la page de Réglages.
 // Même gabarit que la carte du défi des promos (PromoChallenge.tsx) : verre, libellé en capitales, titre Inter Black
@@ -165,11 +166,17 @@ export function GymAskModal({ userId, reloadKey, blocked, onOpenChange }: { user
   // Un court temps une fois le fil affiché (la demande de notifications d'après-post a le temps de se décider).
   useEffect(() => {
     if (!eligible || blocked || open) return;
+    let alive = true;
     const id = setTimeout(() => {
-      setOpen(true);
-      track('rdv_gym', { answer: 'view', from: 'popup' }, 'feed');
+      // La page « Quoi de neuf » (après une mise à jour) est peut-être ouverte : iOS refuse une 2e fenêtre, et l'app
+      // croyait la question affichée (audit du 16/12). Elle attend alors un prochain retour sur le fil.
+      changelogUnseen().catch(() => false).then(unseen => {
+        if (!alive || unseen) return;
+        setOpen(true);
+        track('rdv_gym', { answer: 'view', from: 'popup' }, 'feed');
+      });
     }, 2500);
-    return () => clearTimeout(id);
+    return () => { alive = false; clearTimeout(id); };
   }, [eligible, blocked, open]);
 
   useEffect(() => {

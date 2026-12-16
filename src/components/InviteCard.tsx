@@ -5,6 +5,7 @@ import { requireOptionalNativeModule } from 'expo';
 import * as Sharing from 'expo-sharing';
 import { captureRef } from 'react-native-view-shot';
 import { QrCode } from './QrCode';
+import { CachedImage } from './CachedImage';
 import { myInviteLink } from '../lib/invites';
 import { track } from '../lib/track';
 import { F } from '../styles';
@@ -49,7 +50,11 @@ const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, us
   const nameSize = Math.round(Math.min(width * 0.135, (width - 2 * pad) / (0.6 * Math.max(first.length, 1))));
   return (
     <View ref={ref} collapsable={false} style={{ width, height, borderRadius: 32, overflow: 'hidden', backgroundColor: '#141414' }}>
-      <Image source={avatar ? { uri: avatar } : require('../../assets/sports/musculation.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      {/* Ta photo, gardée sur le téléphone (même mémoire que ton profil et le fil) : affichée tout de suite au lieu d'être
+          retéléchargée à chaque ouverture (audit du 16/12). */}
+      {avatar
+        ? <CachedImage uri={avatar} style={StyleSheet.absoluteFill} />
+        : <Image source={require('../../assets/sports/musculation.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" />}
       <LinearGradient
         colors={['rgba(10,10,10,0.45)', 'rgba(10,10,10,0)', 'rgba(10,10,10,0.8)', 'rgba(10,10,10,0.97)']}
         locations={[0, 0.2, 0.5, 0.78]}
@@ -124,7 +129,7 @@ const BeRealCard = forwardRef<View, {
       </View>
       {/* La photo dépasse du haut de la carte. */}
       <View style={{ position: 'absolute', top: 0, width: 120, height: 120, borderRadius: 60, borderWidth: 4, borderColor: '#fafafa', backgroundColor: '#2a2a2a', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-        {avatar ? <Image source={{ uri: avatar }} style={{ width: 120, height: 120 }} /> : <Text style={{ color: '#fff', fontSize: 44, fontFamily: F.black }}>{(name.trim().charAt(0) || 'R').toUpperCase()}</Text>}
+        {avatar ? <CachedImage uri={avatar} style={{ width: 120, height: 120 }} /> : <Text style={{ color: '#fff', fontSize: 44, fontFamily: F.black }}>{(name.trim().charAt(0) || 'R').toUpperCase()}</Text>}
       </View>
     </View>
   );

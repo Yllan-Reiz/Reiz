@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, TouchableWithoutFeedback, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, Keyboard, TouchableWithoutFeedback, Linking, BackHandler } from 'react-native';
 import { supabase } from '../lib/supabase';
 import { frError } from '../lib/helpers';
 import { CGU_URL, PRIVACY_URL, QUICK_START } from '../constants';
@@ -21,6 +21,16 @@ export function Onboarding({ onNext, onBack }: { onNext: () => void; onBack?: ()
   const [withEmail, setWithEmail] = useState(false);
   // Début de l'onboarding, avant tout compte (pour mesurer qui s'arrête ici).
   useEffect(() => { if (QUICK_START) trackAnon('onboarding_start'); }, []);
+  // Android : le geste retour recule d'une étape, puis revient à l'accueil (avant, il fermait l'app).
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step > 0) { setStep(st => st - 1); return true; }
+      if (onBack) { onBack(); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [step, onBack]);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');

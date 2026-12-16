@@ -89,6 +89,8 @@ function AppInner() {
     !!createdAt && Date.now() - new Date(createdAt).getTime() < 2 * 3600 * 1000;
   // Carte du duo touchée alors que l'app démarrait : on ouvre la publication une fois connecté.
   const pendingDuo = useRef<string | null>(null);
+  // Carte de la semaine touchée app fermée : la publication s'ouvre dès l'entrée dans le compte (comme pendingDuo).
+  const pendingPost = useRef(false);
   // Mise à jour à distance déjà téléchargée (expo-updates la récupère au lancement) : appliquée au prochain retour
   // dans l'app, depuis le fil uniquement.
   const { isUpdatePending } = Updates.useUpdates();
@@ -130,7 +132,15 @@ function AppInner() {
       // Carte « semaine » (jauge de fin de semaine) touchée : reiz://post ouvre la publication.
       if (/^reiz:\/\/post\b/i.test(url || '')) {
         track('post_open', { from: 'week_card' });
-        setScreen(s => (s === 'main' ? 'post' : s));
+        // Rien d'une publication précédente (ami du duo, objectif d'une notification) ne reste coché.
+        setPostDuoWith(null);
+        setPostObjective(null);
+        pendingPost.current = true;
+        setScreen(s => {
+          if (s !== 'main' && s !== 'post') return s; // pas encore entré : l'entrée dans le compte s'en charge
+          pendingPost.current = false;
+          return 'post';
+        });
         return;
       }
       const id = url?.match(/^reiz:\/\/duo\/([0-9a-f-]{36})/i)?.[1];
@@ -198,8 +208,9 @@ function AppInner() {
         if (r.status === 'friends') setMainKey(k => k + 1);
         if (!youngAccount(user.created_at)) inviteNotice(r);
       }).catch(() => {});
-      setScreen(s => (s === 'post' ? s : pendingDuo.current ? 'post' : 'main'));
+      setScreen(s => (s === 'post' ? s : pendingDuo.current || pendingPost.current ? 'post' : 'main'));
       pendingDuo.current = null;
+      pendingPost.current = false;
     };
 
     // Ouverture rapide : une session est enregistrée sur le téléphone, on entre tout de suite (le fil gardé en
@@ -208,7 +219,9 @@ function AppInner() {
     storedUserId().then(id => {
       mark('session:locale');
       if (!id) return;
-      setScreen(s => (s === 'splash' ? 'main' : s));
+      setScreen(s => (s === 'splash' ? (pendingPost.current || pendingDuo.current ? 'post' : 'main') : s));
+      pendingPost.current = false;
+      pendingDuo.current = null;
       setCheckingAuth(false);
     });
 
@@ -233,6 +246,9 @@ function AppInner() {
         // Audit du 30/11/2026 : ces quatre mémoires-là restaient. Le compte suivant, sans photo de profil, voyait la
         // photo du précédent s'envoler sur ses propres réactions.
         setMe({ avatar: null, name: null }); resetFlames(); resetCircleRhythm(); resetInviteLink();
+        // Ni ami de duo, ni objectif, ni destination de notification du compte précédent (audit du 16/12).
+        setPostDuoWith(null); setPostObjective(null); setPostedAt(null); setNavIntent(null);
+        pendingDuo.current = null; pendingPost.current = false;
         setScreen('splash');
       }
       // Lancement sans réseau avec un jeton expiré : la session arrive d'abord vide, puis le jeton est renouvelé au

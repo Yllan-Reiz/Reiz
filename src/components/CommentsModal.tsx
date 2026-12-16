@@ -202,17 +202,21 @@ export function CommentsModal({ visible, updateId, postOwnerId, currentUserId, f
   // Un GIF part tout de suite, comme dans une messagerie (le texte en cours d'écriture reste dans le champ).
   const sendGif = (gif: Gif) => { setGifOpen(false); handleSend(gifContent(gif.id)); };
 
+  // Verrou immédiat (l'état `sending` n'est à jour qu'au rendu suivant) : un double appui n'envoie qu'un commentaire.
+  const sendLock = useRef(false);
   const handleSend = async (gif?: string) => {
     const content = gif ?? newComment.trim();
-    if (!content || !currentUserId) return;
+    if (!content || !currentUserId || sendLock.current) return;
+    sendLock.current = true;
     setSending(true);
     const { error } = await supabase.from('comments').insert({
       update_id: updateId,
       user_id: currentUserId,
       content,
       parent_id: replyTo?.id ?? null,
-    });
+    }).then(r => r, (e: any) => ({ error: { message: e?.message } as any }));
     setSending(false);
+    sendLock.current = false;
     if (!error) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       const wasReply = !!replyTo;

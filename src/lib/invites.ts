@@ -120,7 +120,10 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   if (code) {
     const { data, error } = await supabase.rpc('accept_invite', { p_code: code, p_via: 'link' });
     // Réseau en panne : on garde le code pour réessayer. Fonction absente ou profil pas encore créé : aussi.
-    if (error || data?.status === 'none' || data?.status === 'no_profile') return { status: 'none' };
+    if (error || data?.status === 'no_profile') return { status: 'none' };
+    // Refusé pour de bon par le serveur (personne bloquée, demande déjà refusée) : on oublie le code, sinon il
+    // repartirait à chaque connexion pour toujours.
+    if (data?.status === 'none') { AsyncStorage.removeItem(PENDING_CODE).catch(() => {}); return { status: 'none' }; }
     AsyncStorage.multiRemove([PENDING_CODE, PENDING_KEY]).catch(() => {});
     AsyncStorage.setItem(CLAIMED_KEY(currentUserId), '1').catch(() => {});
     const known = ['friends', 'requested', 'already'].includes(data?.status)
@@ -170,7 +173,9 @@ export async function myInviteLink(userId: string): Promise<{ link: string; pers
   mine = { uid: userId, link: me?.username ? `${LANDING_URL}/invite.html?ref=${encodeURIComponent(me.username)}` : APP_STORE_URL, personal: false };
   return mine;
 }
-export const resetInviteLink = () => { mine = null; };
+// Déconnexion : ni le lien ni l'invitation honorée du compte précédent ne restent (audit du 16/12 : l'accueil du
+// compte suivant affichait « Tu as rejoint BDS ENSEA » pendant 15 minutes).
+export const resetInviteLink = () => { mine = null; recent = null; };
 /** Mon lien personnel s'il est déjà chargé (Main le prépare à l'ouverture), sinon null. Pour les textes d'invitation. */
 export const currentInviteLink = (): string | null => (mine?.personal ? mine.link : null);
 

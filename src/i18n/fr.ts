@@ -1033,6 +1033,7 @@ export const fr = {
     hintSaved: "Dans ta story, ajoute-le avec le sticker « Photo » d'Instagram.",
   },
   shareSheet: {
+    messages: 'Messages',
     // Carte de partage au style Reiz (11/12/2026).
     cardBadge: 'Invitation',
     cardKicker: 'Rejoins le cercle de',

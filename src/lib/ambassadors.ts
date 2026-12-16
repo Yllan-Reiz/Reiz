@@ -41,7 +41,6 @@ const FRESH_MS = 30 * 60 * 1000;
 let list: Ambassador[] = [];
 const ids = new Set<string>();
 const listeners = new Set<() => void>();
-let restored = false;
 let loadedAt = 0;
 
 const emit = () => { listeners.forEach(l => l()); };
@@ -62,11 +61,15 @@ export const ambassadorIds = (): string[] => [...ids];
 export const ambassadorList = (): Ambassador[] => list;
 
 /** Relit la liste gardée sur le téléphone, une seule fois : quelques millisecondes, sans réseau. */
-async function restore(): Promise<void> {
-  if (restored) return;
-  restored = true;
-  const saved = await cacheGet<Omit<Ambassador, 'avatar_url'>[]>(CACHE_KEY, CACHE_MS).catch(() => null);
-  if (saved?.length && list.length === 0) setList(await withPhotos(saved));
+// Une seule lecture, attendue par tous : avant (audit du 16/12), le 2e appel repartait aussitôt avec une liste encore
+// vide, et le fil de l'ouverture partait sans les séances des ambassadeurs.
+let restoring: Promise<void> | null = null;
+function restore(): Promise<void> {
+  restoring ??= (async () => {
+    const saved = await cacheGet<Omit<Ambassador, 'avatar_url'>[]>(CACHE_KEY, CACHE_MS).catch(() => null);
+    if (saved?.length && list.length === 0) setList(await withPhotos(saved));
+  })();
+  return restoring;
 }
 
 /** Pour le fil : la liste gardée sur le téléphone, tout de suite. La liste à jour arrive par loadAmbassadors. */

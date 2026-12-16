@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, FlatList, Image, Alert, ActivityIndicator, Animated, Easing, Pressable, RefreshControl, StyleSheet, Platform, AppState, Keyboard } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, FlatList, Image, Alert, ActivityIndicator, Animated, Easing, Pressable, RefreshControl, StyleSheet, Platform, AppState, Keyboard, BackHandler } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -234,6 +234,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   const [notifReason, setNotifReason] = useState<NotifNudgeReason | null>(null);
   // « Tu es à ta salle là ? » en fenêtre (FEATURES.gymAskPopup) : tant qu'elle est ouverte, la demande de notifications attend.
   const [gymAskOpen, setGymAskOpen] = useState(false);
+  // La page « objectif course » est à l'écran : une fenêtre à la fois.
+  const [raceOpen, setRaceOpen] = useState(false);
   const askNotifs = useCallback((reason: NotifNudgeReason, delay: number) => {
     if (!FEATURES.notifAskInContext) return;
     setTimeout(() => setNotifReason(r => r ?? reason), delay);
@@ -449,7 +451,11 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       signMany(visible.map(u => u.photo_url)),
       signAvatars(visible.map(u => u.users?.avatar_url)),
     ]);
+    // Lien de photo pas fabriqué (réseau faible) : la carte s'affiche sans son média ; on ne garde pas ce fil en
+    // mémoire, sinon il reviendrait tel quel au prochain lancement (audit du 16/12).
+    let unsigned = false;
     visible.forEach(u => {
+      if (u.photo_url && !signed[u.photo_url]) unsigned = true;
       if (u.photo_url) u.photo_url = signed[u.photo_url] ?? undefined;
       if (u.users?.avatar_url) u.users.avatar_url = avatars[u.users.avatar_url] ?? undefined;
     });
@@ -487,7 +493,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     const enriched = new Map(visible.map(u => [u.id, { ...u }]));
     setUpdates(cur => cur.map(u => enriched.get(u.id) ?? u));
     setFeedMeta(prev => ({ ...prev, ...meta }));
-    if (offset === 0) cacheSet(`feed.${uid}`, { updates: visible, meta });
+    if (offset === 0 && !unsigned) cacheSet(`feed.${uid}`, { updates: visible, meta });
   };
 
   const fetchMore = () => {
@@ -527,6 +533,10 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   useEffect(() => {
     if (postedAt && Date.now() - postedAt < 15 * 1000) askNotifs('posted', 1500);
   }, [postedAt, askNotifs]);
+  // Juste après un post, la flamme est relue sans attendre les 5 minutes de mémoire : c'est là que son chiffre monte.
+  useEffect(() => {
+    if (postedAt && Date.now() - postedAt < 15 * 1000) loadFlames(true).catch(() => {});
+  }, [postedAt]);
   const [journeyId, setJourneyId] = useState<string | null>(null);
   const bilanShown = useRef(new Set<string>());
   const closeEndedRhythms = async (list: Objective[]) => {
@@ -834,6 +844,21 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   ), [bottomPad, loadingMore, hasMore, updates.length > 0, weekFeed, userId, loadingFeed, friendCount, winsKey]);
 
   // Ancienne navigation (interrupteur éteint) : le profil remplace toute la page, qui est démontée.
+  // Android : le geste retour revient en arrière au lieu de fermer l'app (audit du 16/12). Dans l'ordre : le profil
+  // ouvert, l'Activité, puis l'onglet en cours vers le fil. Le tableau de la semaine et le défi gèrent le leur ; les
+  // fenêtres (Modal) aussi, par onRequestClose. Sur le fil, rien d'ouvert : l'app se ferme comme avant.
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showWeekBoard || showChallenge) return false;
+      if (profileStack.length > 0) { setProfileStack(st => st.slice(0, -1)); return true; }
+      if (showActivity) { setShowActivity(false); setUnreadCount(0); setAppBadge(0); return true; }
+      if (tab !== 'feed') { setTab('feed'); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [profileStack.length, showActivity, tab, showWeekBoard, showChallenge]);
+
   if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
   // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.
   seenTabs.add(tab);
@@ -873,8 +898,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
         userId={userId}
         goals={objectives}
         ready={!loadingObj}
-        blocked={!!(bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing)}
+        blocked={!!(bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing || gymAskOpen)}
         onCreate={() => setShowCreateModal(true)}
+        onOpenChange={setRaceOpen}
       />
       <CreateObjectiveModal visible={showCreateModal} onClose={() => setShowCreateModal(false)} onCreated={() => { setShowCreateModal(false); fetchObjectives(true); }} />
       {/* `profileOpen` : ces trois fenêtres s'ouvrent toutes seules (premier objectif, bilan, notifications). Avec un
@@ -890,13 +916,13 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       />
       <JourneyModal objectiveId={journeyId} own from="bilan" onClose={() => setJourneyId(null)} />
       {/* Jamais par-dessus le bilan d'un objectif fini ou la création d'objectif : la demande attend son tour. */}
-      <NotifNudge userId={userId} reason={bilan || showCreateModal || firstObj || journeyId || profileOpen || gymAskOpen ? null : notifReason} onDone={() => setNotifReason(null)} />
+      <NotifNudge userId={userId} reason={bilan || showCreateModal || firstObj || journeyId || profileOpen || gymAskOpen || raceOpen ? null : notifReason} onDone={() => setNotifReason(null)} />
       {/* « Tu es à ta salle là ? » au milieu de l'écran, sur le fil seulement, quand aucune autre fenêtre n'est ouverte. */}
       {FEATURES.rendezVous && FEATURES.gymAskPopup && !!userId && (
         <GymAskModal
           userId={userId}
           reloadKey={winsKey + feedFocusKey}
-          blocked={!!(tab !== 'feed' || !feedFocused || bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing)}
+          blocked={!!(tab !== 'feed' || !feedFocused || bilan || showCreateModal || firstObj || journeyId || profileOpen || notifReason || editing || raceOpen)}
           onOpenChange={setGymAskOpen}
         />
       )}
@@ -1133,6 +1159,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
           onCreateObjective={() => setTab('objectives')}
           // Mes objectifs ont changé dans l'onglet Objectifs : le profil, resté monté, se relit à son retour.
           syncKey={layered ? objectives : undefined}
+          onObjectivesChanged={() => { fetchObjectives(true); if (userId) loadFeedPage(0, userId, true); }}
         />
         </Pane>
       )}
@@ -1188,7 +1215,13 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
               onClose={() => setProfileStack(st => st.slice(0, i))}
               onOpenProfile={openProfile}
               onDuo={(friendId) => onPost({ duoWith: friendId })}
-              onRelationChanged={() => setRelationTick(k => k + 1)}
+              // Accepter, bloquer, retirer depuis un profil : l'onglet Amis, la pastille des demandes, la carte
+              // « veut te rejoindre » et le fil (posts d'une personne bloquée, d'un nouvel ami) se remettent à jour.
+              onRelationChanged={() => {
+                setRelationTick(k => k + 1);
+                fetchPendingCount();
+                if (userId) loadFeedPage(0, userId, true);
+              }}
             />
           </Layer>
         );

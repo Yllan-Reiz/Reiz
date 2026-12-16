@@ -48,13 +48,15 @@ type ProfileSnapshot = {
   posts: Update[];
 };
 
-export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfile, syncKey }: {
+export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfile, syncKey, onObjectivesChanged }: {
   onClose: () => void;
   streak: number;
   onCreateObjective: () => void;
   onViewProfile?: (id: string) => void;
   /** Navigation fluide : change quand mes objectifs ont bougé ailleurs (créé, modifié ou supprimé dans l'onglet Objectifs). */
   syncKey?: unknown;
+  /** Un objectif modifié ou supprimé ici : l'onglet Objectifs et le fil doivent se relire. */
+  onObjectivesChanged?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const [profile, setProfile] = useState<any>(null);
@@ -197,8 +199,11 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
     setSaving(true);
     const user = await currentUser();
     if (!user) { setSaving(false); return; }
-    await supabase.from('users').update({ full_name: newName.trim() }).eq('id', user.id);
-    setSaving(false); setEditingName(false); loadProfile();
+    const { error } = await supabase.from('users').update({ full_name: newName.trim() }).eq('id', user.id);
+    setSaving(false);
+    // Sans réseau : on le dit et on garde le champ ouvert, au lieu de revenir en silence à l'ancien nom.
+    if (error) { Alert.alert(t('common.error'), frError(error)); return; }
+    setEditingName(false); loadProfile();
   };
 
   const openPost = async (p: Update) => {
@@ -288,6 +293,9 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
             const error = await deleteObjective(o.id);
             if (error) { Alert.alert(t('common.error'), frError(error)); return; }
             setObjectives(prev => prev.filter(x => x.id !== o.id));
+            // Les posts de l'objectif sont partis en cascade : historique, calendrier, compteur et fil se relisent.
+            loadProfile(true);
+            onObjectivesChanged?.();
           },
         },
       ]
@@ -483,7 +491,7 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
       <ObjectiveEditSheet
         objective={daysFor}
         onClose={() => setDaysFor(null)}
-        onChanged={patch => daysFor && setObjectives(prev => prev.map(x => (x.id === daysFor.id ? { ...x, ...patch } : x)))}
+        onChanged={patch => { if (daysFor) setObjectives(prev => prev.map(x => (x.id === daysFor.id ? { ...x, ...patch } : x))); onObjectivesChanged?.(); }}
         onDelete={handleDeleteObjective}
       />
       <SettingsScreen

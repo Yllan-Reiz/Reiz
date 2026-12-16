@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, TextInput, Image, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, PanResponder, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, TextInput, Image, Alert, ActivityIndicator, KeyboardAvoidingView, Platform, PanResponder, StyleSheet, BackHandler } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -438,7 +438,8 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     const p = prepared.current;
     prepared.current = null;
     setPrep('idle');
-    if (p && !p.used) p.promise.then(r => removeUpload(r.path), () => {});
+    // Revérifié à l'arrivée : la publication a pu prendre la vidéo entre-temps (audit du 16/12).
+    if (p && !p.used) p.promise.then(r => { if (!p.used) removeUpload(r.path); }, () => {});
   };
   useEffect(() => {
     if (!FEATURES.videoPrepare) return;
@@ -456,7 +457,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photoUri, mediaType]);
   // Écran quitté sans publier : la vidéo préparée ne reste pas sur le serveur.
-  useEffect(() => () => { const p = prepared.current; if (p && !p.used) p.promise.then(r => removeUpload(r.path), () => {}); }, []);
+  useEffect(() => () => { const p = prepared.current; if (p && !p.used) p.promise.then(r => { if (!p.used) removeUpload(r.path); }, () => {}); }, []);
 
   // Renvoie le CHEMIN de stockage (pas une URL) : le bucket est privé, les URLs
   // sont signées au moment de l'affichage.
@@ -466,9 +467,11 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     if (mediaType === 'video') {
       // La vidéo préparée en avance, si c'est bien celle-là. Préparation ratée (réseau) : on repart de zéro, une fois.
       const ready = prepared.current && prepared.current.uri === uri ? prepared.current : null;
+      // Prise par la publication dès maintenant : quitter l'écran pendant l'envoi ne doit plus l'effacer, sinon le
+      // post part avec une vidéo noire (audit du 16/12).
+      if (ready) ready.used = true;
       result = ready ? await ready.promise : { path: null, error: null };
       if (!result.path) result = await sendVideo(uri, userId);
-      if (ready && result.path) ready.used = true;
     } else {
       result = await uploadImage(`${userId}/${Date.now()}.jpg`, uri);
     }
@@ -504,10 +507,13 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
   // Audit du 20/11/2026 : deux appuis rapides sur « Publier » lançaient deux envois avant que le bouton ne se grise
   // (l'état React n'est à jour qu'au rendu suivant). Le verrou, lui, est immédiat.
   const publishLock = useRef(false);
+  // Post enregistré : le verrou reste fermé jusqu'à la sortie de l'écran. Avant (audit du 16/12), le bouton
+  // redevenait actif pendant les fenêtres de fin (duo, défi), et un appui publiait la séance une deuxième fois.
+  const posted = useRef(false);
   const publish = async () => {
     if (!obj || publishLock.current) return;
     publishLock.current = true;
-    try { await publishOnce(); } finally { publishLock.current = false; }
+    try { await publishOnce(); } finally { if (!posted.current) publishLock.current = false; }
   };
   const publishOnce = async () => {
     if (!obj) return;
@@ -549,13 +555,17 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     // Après le post : l'objectif, les autres objectifs du jour, le compte de mes posts et mon nom partent ENSEMBLE
     // (20/11/2026 : ils se suivaient un par un, quatre allers-retours à attendre avant le retour au fil).
     const noCount = { count: null as number | null };
-    const [, also, { count: postCount }, meRes] = error
-      ? [null, [] as { o: Objective; next: number; failed: boolean }[], noCount, { data: null as { username?: string; full_name?: string } | null }] as const
+    if (!error) posted.current = true;
+    // La progression de l'objectif : relue pour savoir si elle a bien été enregistrée, retentée une fois sinon
+    // (avant, un réseau qui lâchait juste après le post la perdait sans un mot).
+    const saveProgress = () => supabase.from('objectives').update({
+      current_value: absoluteValue, unit: obj.unit, target_value: obj.target_value,
+      ...(raceHit ? { is_completed: true, completed_at: new Date().toISOString() } : {}),
+    }).eq('id', obj.id).then(r => !r.error, () => false);
+    const [progressOk, also, { count: postCount }, meRes] = error
+      ? [true, [] as { o: Objective; next: number; failed: boolean }[], noCount, { data: null as { username?: string; full_name?: string } | null }] as const
       : await Promise.all([
-        supabase.from('objectives').update({
-          current_value: absoluteValue, unit: obj.unit, target_value: obj.target_value,
-          ...(raceHit ? { is_completed: true, completed_at: new Date().toISOString() } : {}),
-        }).eq('id', obj.id).then(r => r, () => null),
+        saveProgress().then(ok => ok || saveProgress()),
         Promise.all(alsoUpdates().map(async u => ({
           ...u, failed: !!(await supabase.from('objectives').update({ current_value: u.next }).eq('id', u.o.id)).error,
         }))),
@@ -589,7 +599,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       // Séance en duo : prénoms identifiés, et si c'est une réponse à un duo, le décompte
       // du binôme (« 3e duo avec Eden, 2 semaines d'affilée ») avec la photo de l'autre.
       const tagged = canTag ? friends.filter(f => withIds.includes(f.id) && taggable.some(t => t.id === f.id)) : [];
-      if (reachedNow) {
+      if (reachedNow && progressOk) {
         setDone({ objective: { id: obj.id, emoji: obj.emoji, title: obj.title, unit: obj.unit, target_value: obj.target_value }, story: storyData });
         return;
       }
@@ -598,7 +608,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
       const alsoNote = [
         alsoDone.length > 0 ? t('post.alsoUpdated', { list: andList(alsoDone.map(u => u.o.title)) }) : '',
         ...alsoDone.filter(u => u.next >= u.o.target_value).map(u => t('post.alsoReached', { title: u.o.title })),
-        also.some(u => u.failed) ? t('post.alsoFailed', { list: andList(also.filter(u => u.failed).map(u => u.o.title)) }) : '',
+        (also.some(u => u.failed) || !progressOk) ? t('post.alsoFailed', { list: andList([...(progressOk ? [] : [obj.title]), ...also.filter(u => u.failed).map(u => u.o.title)]) }) : '',
       ].filter(Boolean).join('\n');
       let message = t('post.publishedText');
       if (tagged.length > 0) {
@@ -646,6 +656,16 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     }
   };
 
+  // Android : le geste retour fait comme la flèche (avant, il fermait l'app et le post en cours se perdait). Pendant
+  // l'envoi, il ne fait rien : la publication doit aller au bout.
+  const busyRef = useRef(false);
+  busyRef.current = publishing || uploadingPhoto;
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { if (!busyRef.current) onBack(); return true; });
+    return () => sub.remove();
+  }, [onBack]);
+
   return (
     // Clavier : sur iPhone, KeyboardAvoidingView remontait le bouton « Publier »
     // (fixé en bas) pile sur le champ Légende, sans faire défiler jusqu'au champ.
@@ -654,7 +674,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     // bouton reste sous le clavier. Android garde l'ancien comportement.
     <KeyboardAvoidingView style={s.container} behavior="height" enabled={Platform.OS === 'android'}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: GUTTER, paddingTop: insets.top + 8, paddingBottom: 12 }}>
-        <GlassIconButton icon="chevron-back" label={t('common.back')} onPress={onBack} />
+        <GlassIconButton icon="chevron-back" label={t('common.back')} onPress={() => { if (!publishing && !uploadingPhoto) onBack(); }} />
         <Text style={{ color: '#fff', fontSize: 22, fontFamily: F.black, letterSpacing: -0.5 }}>{t('post.title')}</Text>
       </View>
 
@@ -678,7 +698,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
         keyboardShouldPersistTaps="handled"
       >
         {/* Photo */}
-        <TouchableOpacity style={s.postPhotoZone} onPress={handlePickPhoto} activeOpacity={0.85}>
+        <TouchableOpacity style={s.postPhotoZone} onPress={handlePickPhoto} disabled={publishing || uploadingPhoto} activeOpacity={0.85}>
           {photoUri
             ? <>
                 {mediaType === 'video'

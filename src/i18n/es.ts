@@ -1031,6 +1031,7 @@ export const es: Dict = {
     hintSaved: 'En tu historia, añádelo con el sticker «Foto» de Instagram.',
   },
   shareSheet: {
+    messages: 'Mensajes',
     // Tarjeta para compartir al estilo Reiz (11/12/2026).
     cardBadge: 'Invitación',
     cardKicker: 'Únete al círculo de',
