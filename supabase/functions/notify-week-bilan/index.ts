@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill } from './texts.ts';
-import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked } from './push.ts';
 
 // Le bilan du cercle (04/12/2026, « la semaine du cercle », temps 2). Le dimanche à 18 h, à l'heure de chacun, une
 // notification dit où en est son cercle : « 7 sur 20 ont validé leur semaine. Jérémy a validé en premier. Il te
@@ -292,6 +292,9 @@ Deno.serve(async (req) => {
       const msg = lastOneOf(u, r);
       if (msg) out.push({ userId: u.id, to: u.push_token, ref, ...msg });
     }
+    // Réglages du membre (phase 59) : pause ou famille coupée, pas de sonnerie.
+    { const blocked = await pushBlocked(supabase, out.map(m => m.userId), 'reminders');
+      for (let i = out.length - 1; i >= 0; i--) if (blocked.has(out[i].userId)) out.splice(i, 1); }
     if (out.length === 0) return new Response('Il ne manque que toi : rien à envoyer');
     const unreadLast = await unreadCounts(supabase, out.map(m => m.userId));
     const res = await sendExpo(out.map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unreadLast.get(m.userId) || 0) + 1, data: { type: 'moment', kind: 'session' } })));
@@ -337,6 +340,9 @@ Deno.serve(async (req) => {
     if (!msg) continue;
     msgs.push({ userId: u.id, to: u.push_token, ref, title: msg.title, body: msg.body });
   }
+  // Réglages du membre (phase 59) : pause ou famille coupée, pas de sonnerie.
+  { const blocked = await pushBlocked(supabase, msgs.map(m => m.userId), 'reminders');
+    for (let i = msgs.length - 1; i >= 0; i--) if (blocked.has(msgs[i].userId)) msgs.splice(i, 1); }
   if (msgs.length === 0) return new Response('Bilan : rien à envoyer');
 
   // Pour la pastille de l'icône : les notifications non lues de ceux qui reçoivent le bilan, plus celui-ci.

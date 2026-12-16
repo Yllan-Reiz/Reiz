@@ -29,6 +29,7 @@ import { FlameMark, FlameSheet } from '../components/FlameCount';
 import { flameTier, useFlameCount } from '../lib/flameCount';
 import { track } from '../lib/track';
 import { profileLink } from '../lib/invites';
+import { loadMuted, muteAvailable, isMuted, setMuted } from '../lib/notifSettings';
 import { clipboard } from '../components/InviteCard';
 
 export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
@@ -231,8 +232,23 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
     Alert.alert(t('friendProfile.linkCopied'));
   };
 
+  // Sourdine (phase 59) : ses séances quittent mon fil et ne me sonnent plus, il reste mon ami et n'est pas prévenu.
+  const [muted, setMutedState] = useState(false);
+  const [muteReady, setMuteReady] = useState(false);
+  useEffect(() => {
+    loadMuted().then(() => { setMuteReady(muteAvailable()); setMutedState(isMuted(userId)); }, () => {});
+  }, [userId]);
+  const toggleMute = async () => {
+    const on = !muted;
+    if (!(await setMuted(userId, on))) { Alert.alert(t('common.error'), t('notifPrefs.saveFailed')); return; }
+    setMutedState(on);
+    track('profile_mute', { on }, 'profile');
+    Alert.alert(on ? t('notifPrefs.mutedDone', { name: firstName }) : t('notifPrefs.unmutedDone', { name: firstName }), on ? t('notifPrefs.mutedDoneText') : undefined);
+  };
+
   const openMenu = () => {
     choose(profile?.full_name || t('friendProfile.profile'), undefined, [
+      ...(muteReady && relation.kind === 'friends' ? [{ text: muted ? t('notifPrefs.unmute') : t('notifPrefs.mute'), onPress: toggleMute }] : []),
       ...(profile?.username ? [
         { text: t('friendProfile.shareProfile'), onPress: shareProfile },
         { text: t('friendProfile.copyLink'), onPress: copyProfileLink },

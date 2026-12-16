@@ -107,3 +107,47 @@ export async function fetchAll<Row = any>(what: string, page: (from: number, to:
   }
   return rows;
 }
+
+// ---- Réglages de notifications du membre (phase 59, 16/12/2026) ----
+// Familles réglables dans l'app (Réglages, Notifications). Les « Encouragements » gardent users.notif_encouragement.
+export type NotifFamily = 'reactions' | 'posts' | 'friends' | 'reminders' | 'challenges';
+
+/** La famille d'une notification de l'Activité (send-push). null : seule la pause s'applique. */
+export function familyOf(type: string): NotifFamily | null {
+  if (['reaction', 'comment', 'reply', 'comment_like', 'congrats', 'tag_endorse'].includes(type)) return 'reactions';
+  if (['friend_post', 'duo_tag', 'at_gym'].includes(type)) return 'posts';
+  if (['friend_request', 'friend_accept', 'friend_joined', 'invite_joined'].includes(type)) return 'friends';
+  if (['nudge'].includes(type)) return 'reminders';
+  if (['challenge_invite', 'challenge_accept', 'challenge_result'].includes(type)) return 'challenges';
+  return null;
+}
+
+/**
+ * Ceux, parmi `userIds`, qui ne doivent PAS recevoir de notification sonore : notifications en pause, famille coupée,
+ * ou (si `actorId`) auteur mis en sourdine. La notification reste dans l'Activité, seule la sonnerie saute.
+ * Tables absentes ou illisibles : personne n'est bloqué (mieux vaut une notification de trop qu'une perdue).
+ */
+// deno-lint-ignore no-explicit-any
+export async function pushBlocked(supabase: any, userIds: string[], family: NotifFamily | null, actorId?: string | null): Promise<Set<string>> {
+  const ids = [...new Set(userIds.filter(Boolean))];
+  const out = new Set<string>();
+  if (ids.length === 0) return out;
+  const now = Date.now();
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200);
+    const { data, error } = await supabase.from('notif_settings').select('user_id, off, paused_until').in('user_id', chunk);
+    if (error) { console.error('réglages de notifications illisibles', error.message); break; }
+    // deno-lint-ignore no-explicit-any
+    for (const r of (data || []) as any[]) {
+      if (r.paused_until && new Date(r.paused_until).getTime() > now) out.add(r.user_id);
+      else if (family && Array.isArray(r.off) && r.off.includes(family)) out.add(r.user_id);
+    }
+  }
+  if (actorId && family === 'posts') {
+    const { data, error } = await supabase.from('muted_users').select('user_id').eq('muted_id', actorId).in('user_id', ids);
+    if (error) console.error('sourdines illisibles', error.message);
+    // deno-lint-ignore no-explicit-any
+    else (data || []).forEach((r: any) => out.add(r.user_id));
+  }
+  return out;
+}

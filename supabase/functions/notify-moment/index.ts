@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from './texts.ts';
-import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, type PushMessage } from './push.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked, type PushMessage } from './push.ts';
 
 // Le moment Reiz (phase 29, 30/10/2026) : une notification par jour, qui s'adapte à chacun. Remplace le rappel de 19 h.
 //
@@ -580,8 +580,11 @@ Deno.serve(async (req) => {
     if (now.getTime() - new Date(at).getTime() < RETRY_MS) retry.push({ user_id, day });
     else done.push({ user_id, day, skipped: 'push_failed' });
   };
+  // Réglages du membre (phase 59) : pause ou rappels coupés, le moment du jour est passé sans rien envoyer.
+  const blockedMoment = await pushBlocked(supabase, mine.map(d => d.u.id), 'reminders');
   // Le try enveloppe chaque personne : une erreur pour l'une n'emporte pas les autres, son moment sera réessayé.
   for (const { m, u, L } of mine) try {
+    if (blockedMoment.has(u.id)) { done.push({ user_id: u.id, day: m.day, skipped: 'no_push' }); continue; }
     if (postedToday(u.id, L.day)) { done.push({ user_id: u.id, day: m.day, skipped: 'posted' }); continue; }
     const cardToken = cardTokenOf.get(u.id) || null;
     if (!u.push_token && !cardToken) { done.push({ user_id: u.id, day: m.day, skipped: 'no_push' }); continue; }

@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, type Lang } from './texts.ts';
-import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked } from './push.ts';
 
 // Le défi des promos, le dimanche soir (11/12/2026, phase 53). Demande de Yllan : « il faut le rendez-vous ».
 // Le dimanche à 19 h (heure de Paris), chaque membre d'un défi en cours reçoit la place de sa promo, juste avant la
@@ -184,6 +184,9 @@ Deno.serve(async (req) => {
     if (!msg) continue;
     msgs.push({ userId: u.id, to: u.push_token, ref, ...msg });
   }
+  // Réglages du membre (phase 59) : pause ou famille coupée, pas de sonnerie.
+  { const blocked = await pushBlocked(supabase, msgs.map(m => m.userId), 'challenges');
+    for (let i = msgs.length - 1; i >= 0; i--) if (blocked.has(msgs[i].userId)) msgs.splice(i, 1); }
   if (msgs.length === 0) return new Response('Défi : rien à envoyer');
 
   // Pour la pastille de l'icône : les notifications non lues, plus celle-ci.

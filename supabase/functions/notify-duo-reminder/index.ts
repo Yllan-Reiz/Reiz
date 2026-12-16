@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill } from './texts.ts';
-import { sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
+import { sendExpo, forgetDeadTokens, unreadCounts, pushBlocked } from './push.ts';
 
 // Rappels d'un duo, façon BeReal : quand un ami t'a identifié dans sa séance, tu as 1 heure pour poster la tienne.
 // Deux rappels, si tu n'as pas encore posté :
@@ -104,7 +104,9 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(msgs.map(m => ({ post: m.t.postId, stage: m.t.stage, title: m.title, body: m.body, hasToken: !!m.to })), null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
 
-  const sendable = msgs.filter(m => !!m.to);
+  // Réglages du membre (phase 59) : pause ou rappels coupés, pas de sonnerie.
+  const blockedDuo = await pushBlocked(supabase, msgs.map(m => m.t.userId), 'reminders');
+  const sendable = msgs.filter(m => !!m.to && !blockedDuo.has(m.t.userId));
   // Pour la pastille de l'icône : les notifications non lues de chacun, plus ce rappel.
   const unread = await unreadCounts(supabase, sendable.map(m => m.t.userId));
   const results = await sendExpo(sendable.map(m => ({ to: m.to!, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.t.userId) || 0) + 1, data: { type: 'activity' } })));

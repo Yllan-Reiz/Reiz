@@ -36,6 +36,7 @@ import { Pane, Layer, underLayer } from '../components/Layers';
 import { CircleWinsCard } from '../components/CircleWinsCard';
 import { DuelBanner } from '../components/DuelCard';
 import { loadDuels, proposeDuel } from '../lib/duel';
+import { loadMuted, onMutedChange } from '../lib/notifSettings';
 import { track } from '../lib/track';
 import { FeedSkeleton } from '../components/Skeleton';
 import { FriendsTab } from './FriendsTab';
@@ -442,7 +443,10 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     setHasMore(data.length === PAGE_SIZE);
     dbOffset.current = offset + data.length;
     // Les posts liés à un objectif privé ne sont visibles que par leur auteur.
-    const visible = (data as unknown as Update[]).filter(u => u.user_id === uid || u.objectives?.visibility !== 'private');
+    // Amis en sourdine (phase 59) : leurs séances ne sont pas dans mon fil (ils restent amis, profil intact).
+    const mutedIds = await loadMuted().catch(() => new Set<string>());
+    const visible = (data as unknown as Update[]).filter(u => u.user_id === uid || u.objectives?.visibility !== 'private')
+      .filter(u => u.user_id === uid || !mutedIds.has(u.user_id ?? ""));
 
     // 2. Le bucket est privé : chemins -> URLs signées. Presque toujours déjà en mémoire (voir storage.ts).
     const [signed, avatars] = await Promise.all([
@@ -739,6 +743,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       fetchObjectives();
     })();
   }, []);
+
+  // Un ami mis en sourdine ou réactivé (profil, Réglages) : le fil se recharge sans lui, ou avec lui.
+  useEffect(() => onMutedChange(() => { if (userId) loadFeedPage(0, userId, true); }), [userId]);
 
   // Deep link des notifications : taper une notif ouvre le bon onglet
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, names } from './texts.ts';
-import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts } from './push.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked } from './push.ts';
 
 // Les messages du matin (10 h 30 à Paris), une seule notification par personne et par passage :
 //   friend : une demande d'ami attend depuis plus de 2 jours (une relance par demande)
@@ -158,6 +158,11 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify(msgs.map(m => ({ user: nameOf.get(m.userId), kind: m.kind, ref: m.ref, title: m.title, body: m.body })), null, 2), { headers: { 'Content-Type': 'application/json' } });
   }
 
+  // Réglages du membre (phase 59) : pause pour tous, et relance de demande d'ami coupée avec la famille « friends ».
+  { const paused = await pushBlocked(supabase, msgs.map(m => m.userId), null);
+    const noFriends = await pushBlocked(supabase, msgs.filter(m => m.kind === 'friend').map(m => m.userId), 'friends');
+    for (let i = msgs.length - 1; i >= 0; i--) if (paused.has(msgs[i].userId) || (msgs[i].kind === 'friend' && noFriends.has(msgs[i].userId))) msgs.splice(i, 1); }
+  if (msgs.length === 0) return new Response('Rien à envoyer');
   // Pour la pastille de l'icône : les notifications non lues de ceux qui reçoivent un message, plus celui-ci.
   const unread = await unreadCounts(supabase, msgs.map(m => m.userId));
   // Une relance de demande d'ami ouvre l'onglet Amis ; un ami à l'arrêt, l'Activité et son bouton « Relancer ».

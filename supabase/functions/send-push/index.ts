@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, num, unit, locale, isDefaultPlace, duelResult, names as nameList, type Lang } from './texts.ts';
-import { sendExpo, forgetDeadTokens } from './push.ts';
+import { sendExpo, forgetDeadTokens, pushBlocked, familyOf } from './push.ts';
 
 // Point d'envoi unique des notifications push.
 // Chaque événement social (réaction, commentaire, post d'un ami...) est d'abord
@@ -371,6 +371,8 @@ Deno.serve(async (req) => {
   const token = recipientRes.data?.push_token;
   // Le duo peut passer par l'Activité en direct même sans jeton de notification classique.
   if (!token && n.type !== 'duo_tag') return new Response('no token');
+  // Réglages du membre (phase 59) : pause, famille coupée, auteur en sourdine. La ligne reste dans l'Activité.
+  if ((await pushBlocked(supabase, [n.recipient_id], familyOf(n.type), n.actor_id)).size > 0) return new Response('settings');
 
   // Duo : celui qui reçoit a déjà posté en identifiant l'auteur, à moins d'1 h ? Ce n'est plus « poste la tienne »,
   // c'est le duo qui se valide : pas de compte à rebours, un simple message (qui respecte les heures calmes).

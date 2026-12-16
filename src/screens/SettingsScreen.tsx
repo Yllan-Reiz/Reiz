@@ -16,12 +16,14 @@ import { contactsAvailable } from '../lib/contacts';
 import { APP_VERSION, WELCOME_FLOW, QUICK_START } from '../constants';
 import { F } from '../styles';
 import { FEATURES } from '../lib/features';
-import { LANGS, lang, chosenLang, deviceLang, setLanguage, type Lang, t, dirIcon } from '../i18n';
+import { LANGS, lang, chosenLang, deviceLang, setLanguage, type Lang, t, dirIcon, formatTime, formatDate } from '../i18n';
 import { CachedImage } from '../components/CachedImage';
 import { RendezVousPanel, useRdv } from '../components/RendezVous';
 import { rowValue } from '../lib/rendezVous';
+import { choose } from '../lib/choose';
+import { NOTIF_FAMILIES, NotifPrefs, NotifFamily, loadNotifPrefs, saveNotifPrefs, activePause, loadMuted, muteAvailable, setMuted } from '../lib/notifSettings';
 
-type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions' | 'rdv';
+type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions' | 'rdv' | 'notifs' | 'muted';
 
 // Page Réglages, organisée comme sur Instagram : Compte, Confidentialité, Notifications,
 // Légal, Aide, puis les actions sensibles tout en bas.
@@ -59,6 +61,23 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   const [provider, setProvider] = useState<string>('email');
   // Encouragements perso (users.notif_encouragement). null = pas chargé, ou colonne absente : la ligne est cachée.
   const [encourage, setEncourage] = useState<boolean | null>(null);
+  // Phase 59 : réglages des notifications (null : base pas prête, lignes cachées) et sourdines.
+  const [prefs, setPrefs] = useState<NotifPrefs | null>(null);
+  const [muteOk, setMuteOk] = useState(false);
+  const pause = activePause(prefs);
+  const pauseFor = async (hours: number | null) => {
+    if (!prefs) return;
+    const next = { ...prefs, pausedUntil: hours ? new Date(Date.now() + hours * 3600 * 1000).toISOString() : null };
+    setPrefs(next);
+    if (!(await saveNotifPrefs(next))) { setPrefs(prefs); Alert.alert(t('common.error'), t('notifPrefs.saveFailed')); }
+  };
+  const askPause = () => choose(t('notifPrefs.pause'), pause ? t('notifPrefs.pausedUntil', { when: pauseLabel(pause) }) : t('notifPrefs.pauseHint'), [
+    ...(pause ? [{ text: t('notifPrefs.resume'), onPress: () => pauseFor(null) }] : []),
+    { text: t('notifPrefs.for1h'), onPress: () => pauseFor(1) },
+    { text: t('notifPrefs.for8h'), onPress: () => pauseFor(8) },
+    { text: t('notifPrefs.for24h'), onPress: () => pauseFor(24) },
+    { text: t('common.cancel'), style: 'cancel' as const },
+  ]);
   // Les lignes Email, « Me proposer à mes contacts » et Encouragements arrivent après des requêtes : la liste reste
   // invisible jusque-là, sinon elle sautait sous le doigt une seconde après l'ouverture (25/10/2026).
   const [loaded, setLoaded] = useState({ user: false, enc: false, disc: false });
@@ -77,8 +96,14 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
     // currentUser() lit la session du téléphone ; getUser() faisait un aller-retour au serveur avant chaque lecture.
     currentUser().then(async user => {
       if (user) {
-        const { data, error } = await supabase.from('users').select('notif_encouragement').eq('id', user.id).single();
+        const [{ data, error }, prefs] = await Promise.all([
+          supabase.from('users').select('notif_encouragement').eq('id', user.id).single(),
+          loadNotifPrefs().catch(() => null),
+          loadMuted(true).catch(() => null),
+        ]);
         setEncourage(!error && data ? (data as any).notif_encouragement !== false : null);
+        setPrefs(prefs);
+        setMuteOk(muteAvailable());
       }
       setLoaded(l => ({ ...l, enc: true }));
     }, () => setLoaded(l => ({ ...l, enc: true })));
@@ -140,7 +165,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   }, [visible]);
 
   const back = () => { if (view === 'root') onClose(); else setView('root'); };
-  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title'), rdv: t('rendezVous.row') };
+  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title'), rdv: t('rendezVous.row'), notifs: t('notifPrefs.choose'), muted: t('notifPrefs.mutedTitle') };
 
   const exportData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -190,6 +215,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
               <Row icon="star-outline" label={t('settings.closeCircle')} onPress={() => { onClose(); setTimeout(onCloseFriends, 350); }} />
               {discoverable !== null && <ToggleRow icon="people-outline" label={t(FEATURES.discoverableForAll ? 'settings.discoverableAll' : 'settings.discoverable')} value={discoverable} onChange={toggleDiscoverable} />}
               {inDiscover !== null && <ToggleRow icon="eye-off-outline" label={t('settings.inDiscover')} value={inDiscover} onChange={toggleInDiscover} />}
+              {muteOk && <Row icon="volume-mute-outline" label={t('notifPrefs.mutedTitle')} onPress={() => setView('muted')} />}
               <Row icon="ban-outline" label={t('settings.blocked')} onPress={() => setView('blocked')} />
               <Row icon="download-outline" label={t('settings.export')} onPress={exportData} last />
             </Section>
@@ -202,6 +228,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
             </Section>
 
             <Section title={t('settings.secNotifs')}>
+              {prefs && <Row icon="moon-outline" label={t('notifPrefs.pause')} value={pause ? t('notifPrefs.untilShort', { when: pauseLabel(pause) }) : t('notifPrefs.off')} onPress={askPause} />}
+              {prefs && <Row icon="options-outline" label={t('notifPrefs.choose')} value={prefs.off.length ? t('notifPrefs.someOff', { n: prefs.off.length }) : t('notifPrefs.allOn')} onPress={() => setView('notifs')} />}
               {encourage !== null && <ToggleRow icon="flame-outline" label={t('settings.encouragements')} value={encourage} onChange={toggleEncourage} />}
               <Row icon="notifications-outline" label={t('settings.manageNotifs')} value={t('settings.iphoneSettings')} onPress={() => Linking.openSettings().catch(() => {})} last />
             </Section>
@@ -233,6 +261,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
         {view === 'presence' && <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false}><PresencePanel /></ScrollView>}
         {view === 'rdv' && <ScrollView showsVerticalScrollIndicator={false}><RendezVousPanel state={rdv} onChanged={reloadRdv} /></ScrollView>}
         {view === 'blocked' && <BlockedList />}
+        {view === 'muted' && <MutedList />}
+        {view === 'notifs' && prefs && <NotifFamiliesPanel prefs={prefs} onChange={setPrefs} />}
         {view === 'language' && <LanguagePicker />}
         {view === 'reactions' && <QuickReactionsEditor />}
         {view === 'legal' && doc && <LegalReader doc={doc} bottom={insets.bottom} />}
@@ -316,6 +346,72 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       <TouchableOpacity style={[st.primaryBtn, !ok && { backgroundColor: '#1e1e1e' }]} onPress={saving ? undefined : save} activeOpacity={ok ? 0.8 : 1}>
         {saving ? <ActivityIndicator color="#000" /> : <Text style={[st.primaryBtnText, !ok && { color: '#666' }]}>{t('common.save')}</Text>}
       </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+/** « 14:30 » aujourd'hui, « mer. 14:30 » un autre jour. */
+function pauseLabel(d: Date) {
+  const today = new Date().toDateString() === d.toDateString();
+  return today ? formatTime(d) : `${formatDate(d, { weekday: 'short' })} ${formatTime(d)}`;
+}
+
+// Notifications une par une (phase 59) : chaque famille a son interrupteur. Coupée, elle reste dans l'Activité, sans sonner.
+function NotifFamiliesPanel({ prefs, onChange }: { prefs: NotifPrefs; onChange: (p: NotifPrefs) => void }) {
+  const toggle = async (key: NotifFamily, on: boolean) => {
+    const next = { ...prefs, off: on ? prefs.off.filter(k => k !== key) : [...new Set([...prefs.off, key])] };
+    onChange(next);
+    if (!(await saveNotifPrefs(next))) { onChange(prefs); Alert.alert(t('common.error'), t('notifPrefs.saveFailed')); }
+  };
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }} showsVerticalScrollIndicator={false}>
+      <View style={st.card}>
+        {NOTIF_FAMILIES.map(f => (
+          <ToggleRow key={f.key} icon={f.icon} label={t(`notifPrefs.fam_${f.key}`)} value={!prefs.off.includes(f.key)} onChange={v => toggle(f.key, v)} />
+        ))}
+      </View>
+      <Text style={st.hint}>{t('notifPrefs.familiesHint')}</Text>
+    </ScrollView>
+  );
+}
+
+// Amis en sourdine (phase 59) : leurs séances ne sont plus dans le fil et ne sonnent plus. Ils restent amis.
+function MutedList() {
+  const [list, setList] = useState<Blocked[] | null>(null);
+  useEffect(() => {
+    (async () => {
+      const ids = [...await loadMuted(true).catch(() => new Set<string>())];
+      if (ids.length === 0) { setList([]); return; }
+      const { data: users } = await supabase.from('users').select('id, full_name, username, avatar_url').in('id', ids);
+      const people = (users || []) as Blocked[];
+      const signed = await signAvatars(people.map(p => p.avatar_url));
+      people.forEach(p => { if (p.avatar_url) p.avatar_url = signed[p.avatar_url] ?? null; });
+      setList(people);
+    })();
+  }, []);
+  const unmute = async (p: Blocked) => {
+    if (!(await setMuted(p.id, false))) { Alert.alert(t('common.error'), t('notifPrefs.saveFailed')); return; }
+    setList(prev => (prev || []).filter(x => x.id !== p.id));
+  };
+  if (list === null) return <ActivityIndicator color="#fff" style={{ marginTop: 40 }} />;
+  if (list.length === 0) return <Text style={[st.hint, { textAlign: 'center', marginTop: 40, paddingHorizontal: 24 }]}>{t('notifPrefs.noMuted')}</Text>;
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <View style={st.card}>
+        {list.map((p, i) => (
+          <View key={p.id} style={[st.row, i < list.length - 1 && st.rowBorder]}>
+            {p.avatar_url
+              ? <CachedImage uri={p.avatar_url} style={st.avatar} />
+              : <View style={[st.avatar, { alignItems: 'center', justifyContent: 'center' }]}><Text style={{ color: '#fff', fontFamily: F.bold }}>{p.full_name?.charAt(0).toUpperCase()}</Text></View>}
+            <View style={{ flex: 1 }}>
+              <Text style={st.rowLabel} numberOfLines={1}>{p.full_name}</Text>
+              <Text style={{ color: '#8a8a8a', fontSize: 12, fontFamily: F.regular }}>@{p.username}</Text>
+            </View>
+            <TouchableOpacity onPress={() => unmute(p)} style={st.smallBtn}><Text style={st.smallBtnText}>{t('notifPrefs.unmute')}</Text></TouchableOpacity>
+          </View>
+        ))}
+      </View>
+      <Text style={st.hint}>{t('notifPrefs.mutedHint')}</Text>
     </ScrollView>
   );
 }
