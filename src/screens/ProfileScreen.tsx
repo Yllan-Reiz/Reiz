@@ -501,6 +501,7 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
         onEditName={() => setEditingName(true)}
         onEditBio={() => setEditingBio(true)}
         onCloseFriends={() => setPeopleMode('close')}
+        onUsernameChanged={() => loadProfile(true)}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
       />

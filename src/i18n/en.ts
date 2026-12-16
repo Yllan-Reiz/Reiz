@@ -787,6 +787,17 @@ export const en: Dict = {
     history: 'History',
     historyEmpty: 'Your posts will show up here.',
   },
+  usernameEdit: {
+    title: "Change my username",
+    label: "NEW USERNAME",
+    hint: "3 to 20 characters: letters without accents, numbers, dot or underscore. You can change it again in 30 days. Your old username stays yours for 30 days, and links already shared still lead to your profile.",
+    invalid: "3 to 20 characters: letters without accents, numbers, dot or underscore, no dot at the start or end.",
+    taken: "This username is already taken.",
+    same: "That's already your username.",
+    tooSoon: "You can change your username again from {date}.",
+    doneTitle: "You're now @{name}",
+    doneText: "Your friends see your new username. Next change possible in 30 days.",
+  },
   notifPrefs: {
     mute: "Mute",
     unmute: "Unmute",

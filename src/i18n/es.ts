@@ -787,6 +787,17 @@ export const es: Dict = {
     history: 'Historial',
     historyEmpty: 'Tus publicaciones aparecerán aquí.',
   },
+  usernameEdit: {
+    title: "Cambiar mi nombre de usuario",
+    label: "NUEVO NOMBRE DE USUARIO",
+    hint: "De 3 a 20 caracteres: letras sin acento, números, punto o guion bajo. Podrás cambiarlo de nuevo en 30 días. Tu nombre anterior sigue siendo tuyo durante 30 días y los enlaces ya compartidos siguen llevando a tu perfil.",
+    invalid: "De 3 a 20 caracteres: letras sin acento, números, punto o guion bajo, sin punto al principio ni al final.",
+    taken: "Este nombre de usuario ya está en uso.",
+    same: "Ya es tu nombre de usuario.",
+    tooSoon: "Podrás cambiar tu nombre de usuario a partir del {date}.",
+    doneTitle: "Ahora eres @{name}",
+    doneText: "Tus amigos ven tu nuevo nombre de usuario. Próximo cambio posible en 30 días.",
+  },
   notifPrefs: {
     mute: "Silenciar",
     unmute: "Quitar silencio",

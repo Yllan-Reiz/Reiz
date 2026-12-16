@@ -788,6 +788,17 @@ export const fr = {
     history: 'Historique',
     historyEmpty: 'Tes publications apparaîtront ici.',
   },
+  usernameEdit: {
+    title: "Modifier mon pseudo",
+    label: "NOUVEAU PSEUDO",
+    hint: "3 à 20 caractères : lettres sans accent, chiffres, point ou tiret bas. Tu pourras le changer de nouveau dans 30 jours. Ton ancien pseudo reste à toi pendant 30 jours, et les liens déjà partagés mènent toujours à ton profil.",
+    invalid: "3 à 20 caractères : lettres sans accent, chiffres, point ou tiret bas, sans point au début ni à la fin.",
+    taken: "Ce pseudo est déjà pris.",
+    same: "C'est déjà ton pseudo.",
+    tooSoon: "Tu pourras changer de pseudo à partir du {date}.",
+    doneTitle: "Tu es maintenant @{name}",
+    doneText: "Tes amis voient ton nouveau pseudo. Prochain changement possible dans 30 jours.",
+  },
   notifPrefs: {
     mute: "Mettre en sourdine",
     unmute: "Retirer la sourdine",

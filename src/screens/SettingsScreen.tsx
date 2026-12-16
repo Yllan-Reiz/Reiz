@@ -21,13 +21,14 @@ import { CachedImage } from '../components/CachedImage';
 import { RendezVousPanel, useRdv } from '../components/RendezVous';
 import { rowValue } from '../lib/rendezVous';
 import { choose } from '../lib/choose';
+import { UsernameInfo, loadUsernameInfo, nextChange, changeUsername, cleanUsername, validUsername } from '../lib/username';
 import { NOTIF_FAMILIES, NotifPrefs, NotifFamily, loadNotifPrefs, saveNotifPrefs, activePause, loadMuted, muteAvailable, setMuted } from '../lib/notifSettings';
 
-type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions' | 'rdv' | 'notifs' | 'muted';
+type View_ = 'root' | 'password' | 'blocked' | 'legal' | 'presence' | 'language' | 'reactions' | 'rdv' | 'notifs' | 'muted' | 'username';
 
 // Page Réglages, organisée comme sur Instagram : Compte, Confidentialité, Notifications,
 // Légal, Aide, puis les actions sensibles tout en bas.
-export function SettingsScreen({ visible, initialView = 'root', onClose, onEditName, onEditBio, onCloseFriends, onSignOut, onDeleteAccount }: {
+export function SettingsScreen({ visible, initialView = 'root', onClose, onEditName, onEditBio, onCloseFriends, onSignOut, onDeleteAccount, onUsernameChanged }: {
   visible: boolean;
   /** Écran ouvert directement (ex. « Salle et lieux » depuis la bulle Localisation du profil). */
   initialView?: View_;
@@ -37,6 +38,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   onCloseFriends: () => void;
   onSignOut: () => void;
   onDeleteAccount: () => void;
+  /** Pseudo changé : le profil se recharge. */
+  onUsernameChanged?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   // Essai du 19/11/2026 : ce réglage coupe toute la découverte (nouveaux inscrits, recommandations, recherche, contacts).
@@ -64,6 +67,8 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   // Phase 59 : réglages des notifications (null : base pas prête, lignes cachées) et sourdines.
   const [prefs, setPrefs] = useState<NotifPrefs | null>(null);
   const [muteOk, setMuteOk] = useState(false);
+  // Phase 60 : mon pseudo et son dernier changement (null : base pas prête, ligne cachée).
+  const [uname, setUname] = useState<UsernameInfo | null>(null);
   const pause = activePause(prefs);
   const pauseFor = async (hours: number | null) => {
     if (!prefs) return;
@@ -100,6 +105,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
           supabase.from('users').select('notif_encouragement').eq('id', user.id).single(),
           loadNotifPrefs().catch(() => null),
           loadMuted(true).catch(() => null),
+          loadUsernameInfo().then(setUname, () => setUname(null)),
         ]);
         setEncourage(!error && data ? (data as any).notif_encouragement !== false : null);
         setPrefs(prefs);
@@ -165,7 +171,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
   }, [visible]);
 
   const back = () => { if (view === 'root') onClose(); else setView('root'); };
-  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title'), rdv: t('rendezVous.row'), notifs: t('notifPrefs.choose'), muted: t('notifPrefs.mutedTitle') };
+  const titles: Record<View_, string> = { root: t('settings.title'), password: t('settings.password'), blocked: t('settings.blocked'), legal: doc?.title || t('settings.legal'), presence: t('settings.presence'), language: t('settings.language'), reactions: t('quickReactions.title'), rdv: t('rendezVous.row'), notifs: t('notifPrefs.choose'), muted: t('notifPrefs.mutedTitle'), username: t('usernameEdit.title') };
 
   const exportData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -197,6 +203,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
             <Section title={t('settings.secAccount')}>
               <Row icon="person-outline" label={t('settings.editName')} onPress={() => { onClose(); setTimeout(onEditName, 350); }} />
               <Row icon="create-outline" label={t('settings.editBio')} onPress={() => { onClose(); setTimeout(onEditBio, 350); }} />
+              {uname && <Row icon="at-outline" label={t('usernameEdit.title')} value={`@${uname.username}`} onPress={() => setView('username')} />}
               {!!email && <Row icon="mail-outline" label={t('settings.email')} value={email} />}
               {provider === 'email'
                 ? <Row icon="key-outline" label={t('settings.changePassword')} onPress={() => setView('password')} last />
@@ -262,6 +269,7 @@ export function SettingsScreen({ visible, initialView = 'root', onClose, onEditN
         {view === 'rdv' && <ScrollView showsVerticalScrollIndicator={false}><RendezVousPanel state={rdv} onChanged={reloadRdv} /></ScrollView>}
         {view === 'blocked' && <BlockedList />}
         {view === 'muted' && <MutedList />}
+        {view === 'username' && uname && <UsernameForm info={uname} onDone={(u) => { setUname(u); setView('root'); onUsernameChanged?.(); }} />}
         {view === 'notifs' && prefs && <NotifFamiliesPanel prefs={prefs} onChange={setPrefs} />}
         {view === 'language' && <LanguagePicker />}
         {view === 'reactions' && <QuickReactionsEditor />}
@@ -345,6 +353,45 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       {mismatch && <Text style={st.error}>{t('settings.mismatch')}</Text>}
       <TouchableOpacity style={[st.primaryBtn, !ok && { backgroundColor: '#1e1e1e' }]} onPress={saving ? undefined : save} activeOpacity={ok ? 0.8 : 1}>
         {saving ? <ActivityIndicator color="#000" /> : <Text style={[st.primaryBtnText, !ok && { color: '#666' }]}>{t('common.save')}</Text>}
+      </TouchableOpacity>
+    </ScrollView>
+  );
+}
+
+// Changer de pseudo (phase 60) : une fois tous les 30 jours, l'ancien reste réservé et ses liens marchent encore.
+function UsernameForm({ info, onDone }: { info: UsernameInfo; onDone: (u: UsernameInfo) => void }) {
+  const [value, setValue] = useState(info.username);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const next = nextChange(info);
+  const clean = cleanUsername(value);
+  const canSave = !next && !busy && clean !== info.username && validUsername(clean);
+  const save = async () => {
+    if (!canSave) return;
+    setBusy(true); setErr('');
+    const r = await changeUsername(clean);
+    setBusy(false);
+    if (r.status === 'ok') {
+      Alert.alert(t('usernameEdit.doneTitle', { name: r.username }), t('usernameEdit.doneText'));
+      onDone({ username: r.username, changedAt: new Date().toISOString() });
+      return;
+    }
+    if (r.status === 'too_soon') { setErr(t('usernameEdit.tooSoon', { date: formatDate(r.next, { day: 'numeric', month: 'long' }) })); return; }
+    setErr(t(r.status === 'taken' ? 'usernameEdit.taken' : r.status === 'invalid' ? 'usernameEdit.invalid' : r.status === 'same' ? 'usernameEdit.same' : 'notifPrefs.saveFailed'));
+  };
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+      <Text style={st.inputLabel}>{t('usernameEdit.label')}</Text>
+      <TextInput
+        style={st.input} value={value} onChangeText={v => { setValue(v.toLowerCase()); setErr(''); }}
+        autoCapitalize="none" autoCorrect={false} autoComplete="username" textContentType="username" maxLength={21}
+        editable={!next && !busy} placeholder={info.username} placeholderTextColor="#666" returnKeyType="done" onSubmitEditing={save}
+      />
+      {!!err && <Text style={st.error}>{err}</Text>}
+      {!err && clean.length > 0 && clean !== info.username && !validUsername(clean) && <Text style={st.error}>{t('usernameEdit.invalid')}</Text>}
+      <Text style={st.hint}>{next ? t('usernameEdit.tooSoon', { date: formatDate(next, { day: 'numeric', month: 'long' }) }) : t('usernameEdit.hint')}</Text>
+      <TouchableOpacity style={[st.primaryBtn, !canSave && { opacity: 0.4 }]} disabled={!canSave} onPress={save}>
+        {busy ? <ActivityIndicator color="#000" /> : <Text style={st.primaryBtnText}>{t('profile.save')}</Text>}
       </TouchableOpacity>
     </ScrollView>
   );

@@ -132,7 +132,8 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   }
 
   if (ref) {
-    const { data: inviter } = await supabase.from('users').select('id').eq('username', ref).maybeSingle();
+    const inviterId = await idForUsername(ref);
+    const inviter = inviterId ? { id: inviterId } : null;
     if (inviter && inviter.id !== currentUserId) {
       const { error } = await supabase.from('friendships').insert({ requester_id: currentUserId, receiver_id: inviter.id, status: 'pending' });
       // 23505 = demande déjà existante : invitation honorée. Toute autre erreur : on garde le pseudo pour réessayer.
@@ -152,6 +153,16 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   return remember({ status: data?.status === 'friends' ? 'friends' : 'none', name: data?.name ?? null, group: readGroup(data) });
 }
 
+// Le compte d'un pseudo, ou d'un ancien pseudo (phase 60 : un lien partagé avant un changement de pseudo marche encore).
+async function idForUsername(raw: string): Promise<string | null> {
+  const name = raw.replace(/^@/, '');
+  const { data } = await supabase.from('users').select('id').eq('username', name).maybeSingle();
+  if ((data as { id?: string } | null)?.id) return (data as { id: string }).id;
+  const { data: old } = await supabase.from('username_history').select('user_id').eq('old_username', name)
+    .order('changed_at', { ascending: false }).limit(1).maybeSingle();
+  return (old as { user_id?: string } | null)?.user_id ?? null;
+}
+
 // ---- Le lien d'un profil (16/12/2026) ----
 // Partager le profil de quelqu'un d'autre (un ami, un ambassadeur) : le lien au @pseudo, déjà compris par le site et
 // par l'app. Pour qui n'a pas Reiz : la page propose de l'installer, puis la demande d'ami part à l'inscription.
@@ -163,11 +174,12 @@ export async function profileFromUrl(url: string | null | undefined): Promise<st
   if (parseInviteCode(url)) return null;
   const ref = parseInviteRef(url);
   if (!ref) return null;
-  const { data } = await supabase.from('users').select('id').eq('username', ref.replace(/^@/, '')).maybeSingle();
-  return (data as { id?: string } | null)?.id ?? null;
+  return idForUsername(ref);
 }
 
 // ---- Mon lien ----
+/** Après un changement de pseudo : le lien mémorisé est recalculé au prochain partage. */
+export const forgetMyLink = () => { mine = null; };
 let mine: { uid: string; link: string; personal: boolean } | null = null;
 
 /** Mon lien d'invitation. `personal` est faux tant que la base ne donne pas de code (repli sur l'ancien lien). */
