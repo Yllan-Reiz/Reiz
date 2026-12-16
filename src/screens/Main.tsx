@@ -743,6 +743,16 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   // Deep link des notifications : taper une notif ouvre le bon onglet
   useEffect(() => {
     if (!navIntent) return;
+    // Lien de profil ouvert (partage d'un profil) : le fil, puis ce profil par-dessus.
+    if (navIntent.startsWith('profile:')) {
+      setShowActivity(false); setShowWeekBoard(false); setShowChallenge(false);
+      setTab('feed');
+      setProfileStack([]);
+      const id = navIntent.slice('profile:'.length);
+      if (id) openProfile(id);
+      onNavIntentHandled?.();
+      return;
+    }
     setProfileStack([]);
     // Les nouveaux push envoient « activity » : on ouvre directement le fil d'activité.
     setShowActivity(navIntent === 'activity');

@@ -789,6 +789,10 @@ export const fr = {
     historyEmpty: 'Tes publications apparaîtront ici.',
   },
   friendProfile: {
+    shareProfile: "Partager ce profil",
+    copyLink: "Copier le lien du profil",
+    linkCopied: "Lien copié",
+    shareText: "Rejoins {name} sur Reiz, l'app où ton cercle voit tes séances : {link}",
     thisFriend: 'cet ami',
     duelConfirm: "{name} recevra une notification. Le défi dure 7 jours dès qu'il accepte.",
     reportSent: 'Ton signalement a bien été envoyé.',

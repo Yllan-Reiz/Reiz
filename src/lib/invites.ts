@@ -152,6 +152,21 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   return remember({ status: data?.status === 'friends' ? 'friends' : 'none', name: data?.name ?? null, group: readGroup(data) });
 }
 
+// ---- Le lien d'un profil (16/12/2026) ----
+// Partager le profil de quelqu'un d'autre (un ami, un ambassadeur) : le lien au @pseudo, déjà compris par le site et
+// par l'app. Pour qui n'a pas Reiz : la page propose de l'installer, puis la demande d'ami part à l'inscription.
+// Pour un membre déjà connecté : l'app ouvre ce profil (voir profileFromUrl), il décide lui-même de l'ajouter.
+export const profileLink = (username: string) => `${LANDING_URL}/invite.html?ref=${encodeURIComponent(username)}`;
+
+/** Le compte derrière un lien au @pseudo (null : pas un lien de profil, ou pseudo inconnu). */
+export async function profileFromUrl(url: string | null | undefined): Promise<string | null> {
+  if (parseInviteCode(url)) return null;
+  const ref = parseInviteRef(url);
+  if (!ref) return null;
+  const { data } = await supabase.from('users').select('id').eq('username', ref.replace(/^@/, '')).maybeSingle();
+  return (data as { id?: string } | null)?.id ?? null;
+}
+
 // ---- Mon lien ----
 let mine: { uid: string; link: string; personal: boolean } | null = null;
 

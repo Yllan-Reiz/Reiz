@@ -788,6 +788,10 @@ export const en: Dict = {
     historyEmpty: 'Your posts will show up here.',
   },
   friendProfile: {
+    shareProfile: "Share this profile",
+    copyLink: "Copy profile link",
+    linkCopied: "Link copied",
+    shareText: "Join {name} on Reiz, the app where your circle sees your workouts: {link}",
     thisFriend: 'this friend',
     duelConfirm: '{name} will get a notification. The challenge lasts 7 days once accepted.',
     reportSent: 'Your report was sent.',

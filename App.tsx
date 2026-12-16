@@ -19,7 +19,7 @@ import { setMe } from './src/lib/me';
 import { authBusy } from './src/lib/authBusy';
 import { stopAllPresence, pauseAutoPresence } from './src/lib/presence'; // importe aussi la tâche de détection d'arrivée
 import { syncGym, forgetGym } from './src/lib/rendezVous'; // importe aussi la tâche de la salle retenue (phase 55)
-import { captureInviteFromUrl, consumePendingInvite, inviteNotice } from './src/lib/invites';
+import { captureInviteFromUrl, consumePendingInvite, inviteNotice, parseInviteRef, profileFromUrl } from './src/lib/invites';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { Splash } from './src/screens/Splash';
 import { Onboarding } from './src/screens/Onboarding';
@@ -154,9 +154,25 @@ function AppInner() {
         return 'post';
       });
     };
-    Linking.getInitialURL().then((url) => { handleAuthUrl(url); captureInviteFromUrl(url, registeredUserId.current); openDuo(url); });
-    const linkSub = Linking.addEventListener('url', ({ url }) => {
+    // Lien de profil (@pseudo) ouvert par un membre déjà connecté : son profil s'ouvre, au lieu d'une demande d'ami
+    // envoyée d'office (16/12/2026, partage du profil d'un ami ou d'un ambassadeur). Vrai si le lien a été pris.
+    const openProfileLink = async (url: string | null): Promise<boolean> => {
+      if (!parseInviteRef(url) || !(await storedUserId())) return false;
+      const id = await profileFromUrl(url).catch(() => null);
+      if (!id) return false;
+      track('profile_link_open', {});
+      // Pas de changement d'écran : la destination attend le fil (en pleine publication, elle s'ouvrira au retour).
+      setNavIntent(`profile:${id}`);
+      return true;
+    };
+    Linking.getInitialURL().then(async (url) => {
       handleAuthUrl(url);
+      if (await openProfileLink(url)) return;
+      captureInviteFromUrl(url, registeredUserId.current); openDuo(url);
+    });
+    const linkSub = Linking.addEventListener('url', async ({ url }) => {
+      handleAuthUrl(url);
+      if (await openProfileLink(url)) return;
       captureInviteFromUrl(url, registeredUserId.current).then(r => {
         if (r?.status === 'friends') setMainKey(k => k + 1);
         if (!youngAccount()) inviteNotice(r);

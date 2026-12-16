@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Animated, Alert, ActivityIndicator, Modal, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Animated, Alert, ActivityIndicator, Modal, Share, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, currentUser } from '../lib/supabase';
 import { calculateStreak, timeAgo, frError, inUnit } from '../lib/helpers';
@@ -28,6 +28,8 @@ import { FEATURES } from '../lib/features';
 import { FlameMark, FlameSheet } from '../components/FlameCount';
 import { flameTier, useFlameCount } from '../lib/flameCount';
 import { track } from '../lib/track';
+import { profileLink } from '../lib/invites';
+import { clipboard } from '../components/InviteCard';
 
 export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
   userId: string;
@@ -212,8 +214,29 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
     ]);
   };
 
+  // Partager ce profil (16/12/2026, comme Instagram ou Snapchat) : un ami, un ambassadeur, à quelqu'un qui devrait
+  // le suivre. Le lien au @pseudo : sans Reiz, la page propose l'app ; avec, l'app ouvre ce profil.
+  const shareProfile = () => {
+    if (!profile?.username) return;
+    track('profile_share', { ambassador, friend: relation.kind === 'friends' }, 'profile');
+    Share.share({ message: t('friendProfile.shareText', { name: firstName, link: profileLink(profile.username) }) }).catch(() => {});
+  };
+  const copyProfileLink = async () => {
+    if (!profile?.username) return;
+    const link = profileLink(profile.username);
+    const c = clipboard();
+    if (!c) { Share.share({ message: link }).catch(() => {}); return; }
+    await c.setStringAsync(link).catch(() => {});
+    track('profile_share', { copy: true, ambassador }, 'profile');
+    Alert.alert(t('friendProfile.linkCopied'));
+  };
+
   const openMenu = () => {
-    Alert.alert(profile?.full_name || t('friendProfile.profile'), undefined, [
+    choose(profile?.full_name || t('friendProfile.profile'), undefined, [
+      ...(profile?.username ? [
+        { text: t('friendProfile.shareProfile'), onPress: shareProfile },
+        { text: t('friendProfile.copyLink'), onPress: copyProfileLink },
+      ] : []),
       { text: t('friendProfile.reportProfile'), onPress: reportProfile },
       { text: t('common.block'), style: 'destructive', onPress: blockProfile },
       { text: t('common.cancel'), style: 'cancel' },
