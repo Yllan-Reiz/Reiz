@@ -233,17 +233,24 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
   };
 
   // Étape « people » : la liste est prête. Personne à proposer : on passe à la suite sans montrer un écran vide.
+  // Personne à proposer : l'étape « people » se saute toute seule. Le retour doit la sauter aussi, sinon depuis
+  // « invitation » on y retombait, elle repassait aussitôt à « invitation » et on ne pouvait plus revenir en arrière.
+  const peopleEmpty = useRef(false);
   const onPeopleLoaded = (count: number) => {
     if (!preview) track('welcome_people', { n: count }, 'welcome');
+    peopleEmpty.current = count === 0;
     if (count === 0 && step === 'people') next('skip');
   };
 
   const back = () => {
     if (idx <= 0 || busy) return;
+    let to = idx - 1;
+    if (steps?.[to] === 'people' && peopleEmpty.current) to -= 1;
+    if (to < 0) return;
     Keyboard.dismiss();
     Haptics.selectionAsync().catch(() => {});
     if (!preview) track('welcome_step', { step, index: idx, action: 'back', flow: 'quick' }, 'welcome');
-    setIdx(idx - 1);
+    setIdx(to);
   };
 
   const saveName = async () => {

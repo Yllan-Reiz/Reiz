@@ -2,6 +2,15 @@
 // disparaissent. Pour en rallumer une, repasser sa ligne à `true` et publier une mise à jour à distance.
 // Raison : sur 30 jours, presque personne d'autre que l'équipe ne s'en servait (voir le back-office).
 import { Platform } from 'react-native';
+import Constants from 'expo-constants';
+
+/** Le build installé (pas la mise à jour à distance) est-il au moins major.minor ? Inconnu : non. */
+function atLeastBuild(major: number, minor: number): boolean {
+  const m = /^(\d+)\.(\d+)/.exec(String(Constants.nativeAppVersion ?? ''));
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]);
+  return a > major || (a === major && b >= minor);
+}
 
 export const FEATURES = {
   /** Badges de profil et leur validation par un ami (ProfileTags). */
@@ -244,7 +253,9 @@ export const FEATURES = {
   /** La salle retenue (iPhone) : après un post, « Tu es à ta salle là ? » ; à l'arrivée, le téléphone prévient le
    *  serveur (sans la position) et le rendez-vous part 15 minutes après. Le code natif est déjà dans le build (la même
    *  détection que « Je suis à la salle », rangée le 05/11). ANDROID : rien, le rendez-vous appris seulement. */
-  rendezVousGym: Platform.OS === 'ios',
+  // Seulement à partir du build 1.8 (17/12/2026) : avant, la demande de position « Toujours » montrait l'ancien texte
+  // d'iOS, qui ne parle pas de la salle (règle 5.1.1 d'Apple).
+  rendezVousGym: Platform.OS === 'ios' && atLeastBuild(1, 8),
   /** « Tu es à ta salle là ? » en fenêtre au milieu de l'écran (15/12/2026, demande de Yllan : « en haut du fil, ça se
    *  voit pas trop »). false = l'ancienne carte en haut du fil (GymAskCard), restée telle quelle. */
   gymAskPopup: true,

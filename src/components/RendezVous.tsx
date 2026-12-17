@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { cacheGet, cacheSet, memoGet, memoSet } from '../lib/cache';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, Linking, Modal, Pressable, Animated, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -25,11 +26,16 @@ function Done({ text }: { text: string }) {
 }
 
 /** Carte du fil « Tu t'entraînes plutôt… » : pour ceux dont les heures bougent trop, une fois (puis 14 jours de pause). */
+// La carte se souvient si elle était affichée (mémoire de l'app, puis téléphone) : au retour sur le fil,
+// elle est là tout de suite au lieu d'arriver après les posts et de les pousser vers le bas.
+const SLOT_SHOWN = 'rdvSlotShown';
 export function RdvSlotCard({ reloadKey }: { reloadKey?: number }) {
-  const [show, setShow] = useState(false);
+  const [show, setShowRaw] = useState(() => memoGet<boolean>(SLOT_SHOWN) ?? false);
   const [done, setDone] = useState(false);
+  const setShow = (v: boolean) => { memoSet(SLOT_SHOWN, v); cacheSet(SLOT_SHOWN, v); setShowRaw(v); };
   useEffect(() => {
     let alive = true;
+    if (memoGet<boolean>(SLOT_SHOWN) == null) cacheGet<boolean>(SLOT_SHOWN, 7 * 24 * 3600 * 1000).then(v => { if (alive && v != null && memoGet(SLOT_SHOWN) == null) setShowRaw(v); });
     loadRdv().then(shouldAskSlot).then(ok => { if (alive && !done) setShow(ok); }).catch(() => {});
     return () => { alive = false; };
   }, [reloadKey]);

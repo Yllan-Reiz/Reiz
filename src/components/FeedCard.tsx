@@ -379,6 +379,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
             caption,
             username: u.users?.username,
             firstName: u.users?.full_name?.trim().split(' ')[0] || undefined,
+            at: u.created_at,
           });
 
   const openMenu = () => {

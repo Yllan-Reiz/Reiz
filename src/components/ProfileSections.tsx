@@ -537,19 +537,22 @@ export function GoalCards({ items, activity, onPress }: {
   items: Objective[]; activity: Record<string, Set<string>>; onPress?: (o: Objective) => void;
 }) {
   // Objectif course (phase 57) : l'épreuve et les sorties, pour montrer le chiffre qui parle au coureur.
+  // Les deux lectures partent ensemble (avant : l'une après l'autre), et se refont quand un objectif avance ou
+  // qu'un jour de séance s'ajoute : une nouvelle sortie met enfin à jour le meilleur temps ou la plus longue sortie.
   const ids = items.map(o => o.id).join(',');
+  const sig = ids + '|' + items.map(o => o.current_value).join(',') + '|' + Object.values(activity).reduce((n, d) => n + d.size, 0);
   const [race, setRace] = useState<Record<string, { race: Race; stats: RaceStats }>>({});
   useEffect(() => {
     if (!FEATURES.raceGoal || !ids) return;
     let live = true;
     (async () => {
-      const r = await loadRaces(ids.split(','));
+      const all = ids.split(',');
+      const [r, runs] = await Promise.all([loadRaces(all), loadRuns(all)]);
       const rid = Object.keys(r);
-      const runs = rid.length ? await loadRuns(rid) : {};
       if (live) setRace(Object.fromEntries(rid.map(id => [id, { race: r[id], stats: raceStats(r[id], runs[id] || []) }])));
     })().catch(() => {});
     return () => { live = false; };
-  }, [ids]);
+  }, [sig]);
   if (items.length === 0) return null;
   const week = dayKeysFor(7);
   return (

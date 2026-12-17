@@ -8,7 +8,7 @@ import { askCamera } from '../lib/mediaPerms';
 import * as Haptics from 'expo-haptics';
 import { supabase, currentUser } from '../lib/supabase';
 import { frError, inUnit, num, andList } from '../lib/helpers';
-import { uploadImage, uploadVideo, compressVideo, signAvatars, removeUpload, fileSize, UPLOAD_MAX_BYTES } from '../lib/storage';
+import { uploadImage, uploadVideo, compressVideo, removeUpload, fileSize, UPLOAD_MAX_BYTES } from '../lib/storage';
 import { GlassIconButton } from '../components/ProfileSections';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Objective } from '../lib/types';
@@ -19,6 +19,7 @@ import { ShareStoryModal, StoryData } from '../components/ShareStoryModal';
 import { ObjectiveDoneModal, DoneObjective } from '../components/ObjectiveDoneModal';
 import { JourneyModal } from '../components/JourneyModal';
 import { loadDuoStats, ordinalDuo, DUO_WINDOW_MS } from '../lib/duo';
+import { loadPostFriends, postFriendsNow, PostFriend } from '../lib/postFriends';
 import { trimAvailable, trimVideo, cleanTrimmed } from '../lib/videoTools';
 import { galleryAvailable, saveToGallery } from '../lib/saveToGallery';
 import { endAllLiveActivities } from '../lib/liveActivity';
@@ -145,11 +146,14 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
   // Grand côté de la vidéo choisie (en pixels), quand le téléphone le donne : une vidéo en 720p reçoit un débit plus bas.
   const videoSide = useRef<number | null>(null);
   // Amis du cercle, pour « Avec qui ? ». Réponse à un duo : l'auteur est déjà coché.
-  const [friends, setFriends] = useState<{ id: string; full_name: string; avatar_url?: string | null }[]>([]);
+  // Déjà en mémoire (préparés depuis le fil) : la rangée est là dès l'ouverture, sans rien pousser.
+  const known = postFriendsNow();
+  const withDuoFirst = (list: PostFriend[]) => duoWith ? [...list].sort((a, b) => (a.id === duoWith ? -1 : b.id === duoWith ? 1 : 0)) : list;
+  const [friends, setFriends] = useState<PostFriend[]>(() => known ? withDuoFirst(known.friends) : []);
   const [withIds, setWithIds] = useState<string[]>(duoWith ? [duoWith] : []);
   // Ton cercle proche : un objectif « Cercle proche » ne peut identifier que lui.
-  const [closeIds, setCloseIds] = useState<Set<string>>(new Set());
-  const [friendsLoaded, setFriendsLoaded] = useState(false);
+  const [closeIds, setCloseIds] = useState<Set<string>>(() => new Set(known?.closeIds ?? []));
+  const [friendsLoaded, setFriendsLoaded] = useState(!!known);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   // Saisie directe du chiffre (tap sur la valeur).
   const [typing, setTyping] = useState<string | null>(null);
@@ -162,6 +166,11 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
     const load = async () => {
       const user = await currentUser();
       if (!user) { setLoadingObj(false); return; }
+      // Les amis se lisent en même temps que les objectifs, plus après.
+      const friendsDone = loadPostFriends(user.id).then(v => {
+        setFriends(withDuoFirst(v.friends));
+        setCloseIds(new Set(v.closeIds));
+      }, () => {});
       const { data, error } = await supabase.from('objectives').select((knowsGoalColumns() ? `id, emoji, title, current_value, target_value, unit, visibility, training_days, ${GOAL_COLUMNS}` : 'id, emoji, title, current_value, target_value, unit, visibility, training_days') as string).eq('user_id', user.id).order('created_at', { ascending: false });
       if (!error && data) setObjectives((data as unknown as Objective[]).map(inUnit));
       setLoadingObj(false);
@@ -173,23 +182,7 @@ export function PostScreen({ onBack, onPublish, duoWith, objectiveId }: { onBack
         }, () => {});
       }
 
-      const { data: fr } = await supabase
-        .from('friendships')
-        .select('requester_id, receiver_id')
-        .or(`requester_id.eq.${user.id},receiver_id.eq.${user.id}`)
-        .eq('status', 'accepted');
-      const ids = (fr || []).map(f => (f.requester_id === user.id ? f.receiver_id : f.requester_id));
-      if (ids.length > 0) {
-        const { data: us } = await supabase.from('users').select('id, full_name, avatar_url').in('id', ids).order('full_name');
-        const list = (us || []) as { id: string; full_name: string; avatar_url?: string | null }[];
-        const signed = await signAvatars(list.map(u => u.avatar_url));
-        list.forEach(u => { if (u.avatar_url) u.avatar_url = signed[u.avatar_url] ?? null; });
-        // L'ami du duo en premier, pour qu'on le voie coché sans faire défiler.
-        if (duoWith) list.sort((a, b) => (a.id === duoWith ? -1 : b.id === duoWith ? 1 : 0));
-        setFriends(list);
-        const { data: cf } = await supabase.from('close_friends').select('friend_id').eq('owner_id', user.id);
-        setCloseIds(new Set((cf || []).map((c: any) => c.friend_id)));
-      }
+      await friendsDone;
       setFriendsLoaded(true);
     };
     load();

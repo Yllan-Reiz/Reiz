@@ -22,7 +22,7 @@ import { t } from '../i18n';
 // Le dessin est dans StorySticker.tsx, les chiffres dans lib/stickers.ts.
 
 /** Les chiffres des stickers, relus à chaque ouverture. `undefined` : pas encore là. `null` : rien à proposer. */
-export function useStickerData(visible: boolean, username?: string, caption?: string | null): StickerData | null | undefined {
+export function useStickerData(visible: boolean, username?: string, caption?: string | null, at?: string): StickerData | null | undefined {
   const [data, setData] = useState<StickerData | null | undefined>(FEATURES.storyStickers ? undefined : null);
   useEffect(() => {
     if (!visible || !FEATURES.storyStickers) return;
@@ -30,12 +30,12 @@ export function useStickerData(visible: boolean, username?: string, caption?: st
     (async () => {
       const user = await currentUser();
       if (!user) { if (alive) setData(null); return; }
-      const d = await loadStickerData(user.id, username);
+      const d = await loadStickerData(user.id, username, at);
       if (d) d.load = parseLoad(caption);
       if (alive) setData(d && d.kinds.length ? d : null);
     })().catch(() => { if (alive) setData(null); });
     return () => { alive = false; };
-  }, [visible, username, caption]);
+  }, [visible, username, caption, at]);
   return data;
 }
 

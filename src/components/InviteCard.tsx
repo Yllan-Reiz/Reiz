@@ -1,5 +1,5 @@
 import { forwardRef } from 'react';
-import { View, Text, Image, Share, StyleSheet } from 'react-native';
+import { View, Text, Image, Share, StyleSheet, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { requireOptionalNativeModule } from 'expo';
 import * as Sharing from 'expo-sharing';
@@ -151,6 +151,14 @@ export async function shareInviteCard(card: React.RefObject<View | null>, userId
   const sent = () => { track('invite_sent', { channel: 'instagram', from, personal }); };
   try {
     const uri = await captureRef(card, { format: 'png', quality: 1, result: 'tmpfile' });
+    // iPhone : la feuille de partage du système dit si la personne a annulé. Avant, un partage annulé comptait quand
+    // même comme un envoi (chiffre du back-office gonflé). Android ne le dit pas : on garde l'ancien chemin.
+    if (Platform.OS === 'ios') {
+      const r = await Share.share({ url: uri });
+      if (r.action === Share.dismissedAction) return false;
+      sent();
+      return true;
+    }
     await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('shareSheet.shareInstagram') });
     sent();
     return true;

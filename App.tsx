@@ -9,6 +9,7 @@ import { registerForPushNotifications } from './src/lib/notifications';
 import { syncPushToken } from './src/lib/notifAsk';
 import { handleAuthUrl, ensureProfile } from './src/lib/googleAuth';
 import { cacheClearAll } from './src/lib/cache';
+import { forgetContactsOnReiz } from './src/lib/contacts';
 import { resetSignedCache } from './src/lib/storage';
 import { resetUserCards } from './src/lib/posts';
 import { resetCloseCircle } from './src/lib/closeCircle';
@@ -258,7 +259,7 @@ function AppInner() {
         userCreatedAt.current = null;
         stopAllPresence(); // plus de détection d'arrivée pour un compte déconnecté
         forgetGym(); // ni de salle retenue (le compte suivant ne doit pas recevoir son rendez-vous)
-        cacheClearAll(); resetSignedCache(); resetUserCards(); resetCloseCircle(); // rien de ce compte ne reste affiché pour le suivant
+        cacheClearAll(); forgetContactsOnReiz(); resetSignedCache(); resetUserCards(); resetCloseCircle(); // rien de ce compte ne reste affiché pour le suivant
         // Audit du 30/11/2026 : ces quatre mémoires-là restaient. Le compte suivant, sans photo de profil, voyait la
         // photo du précédent s'envoler sur ses propres réactions.
         setMe({ avatar: null, name: null }); resetFlames(); resetCircleRhythm(); resetInviteLink();
@@ -300,8 +301,11 @@ function AppInner() {
         // En train d'écrire une séance : on y reste, la notification s'ouvrira au retour dans le fil. Avant, toucher une
         // bannière « X a réagi » fermait la publication : photo et légende perdues.
         setScreen(s => (s === 'post' ? s : 'main'));
-        setNavIntent(String(type));
-        lastIntent.current = { type: String(type), at: Date.now() };
+        // « X a commenté », « X a réagi » : l'Activité ouvre directement le post concerné (avant : seulement la liste).
+        const notifId = (response.notification.request.content.data as any)?.notificationId;
+        const intent = type === 'activity' && notifId ? `activity:${notifId}` : String(type);
+        setNavIntent(intent);
+        lastIntent.current = { type: intent, at: Date.now() };
       }
     };
     responseListener.current = Notifications.addNotificationResponseReceivedListener(onNotificationTap);

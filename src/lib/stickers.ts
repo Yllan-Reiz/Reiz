@@ -84,7 +84,10 @@ export function buildStickerData(dates: (Date | string)[], goals: WeeklyGoal[], 
 }
 
 /** Mes dates de séances et mes rythmes, puis les stickers. `null` : lecture ratée, on ne propose rien. */
-export async function loadStickerData(userId: string, username?: string): Promise<StickerData | null> {
+export async function loadStickerData(userId: string, username?: string, at?: string): Promise<StickerData | null> {
+  // Un vieux post partagé : les chiffres de ce jour-là (« 12e séance »), pas ceux d'aujourd'hui.
+  const until = at ? new Date(at) : null;
+  const old = !!until && !isNaN(until.getTime()) && new Date().toDateString() !== until.toDateString();
   try {
     const [{ data, error }, objRes] = await Promise.all([
       // Les dates seulement. Au-delà de 1000 séances, le compteur « Ne séance » s'arrêterait à 1000 : on en est loin.
@@ -93,7 +96,9 @@ export async function loadStickerData(userId: string, username?: string): Promis
     ]);
     if (error || !data) return null;
     const goals = (objRes.error ? [] : objRes.data || []) as unknown as WeeklyGoal[];
-    return buildStickerData(data.map(u => u.created_at as string), goals, new Date(), username);
+    const dates = data.map(u => u.created_at as string);
+    if (old) return buildStickerData(dates.filter(d => new Date(d) <= until!), goals, until!, username);
+    return buildStickerData(dates, goals, new Date(), username);
   } catch {
     return null;
   }

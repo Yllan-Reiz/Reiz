@@ -97,3 +97,28 @@ export function inviteBySms(phone: string, username?: string | null) {
 export function inviteByEmail(email: string, username?: string | null) {
   return Linking.openURL(`mailto:${email}?subject=${encodeURIComponent(t('invite.emailSubject'))}&body=${encodeURIComponent(inviteText(username))}`);
 }
+
+// Suggestions de l'onglet Amis : le carnet n'est relu (et les e-mails recalculés) qu'au plus
+// toutes les 15 minutes. Avant, chaque retour sur l'onglet relisait tout le carnet, ce qui
+// pouvait figer l'écran un instant avec beaucoup de contacts.
+const CONTACTS_TTL = 15 * 60 * 1000;
+let contactsMemo: { at: number; matched: Matched[] } | null = null;
+let contactsPending: Promise<Matched[]> | null = null;
+
+/** Tes contacts déjà sur Reiz, sans jamais demander l'autorisation (vide si elle n'est pas donnée). */
+export function contactsOnReiz(): Promise<Matched[]> {
+  if (contactsMemo && Date.now() - contactsMemo.at < CONTACTS_TTL) return Promise.resolve(contactsMemo.matched);
+  if (contactsPending) return contactsPending;
+  contactsPending = (async () => {
+    if (!contactsAvailable() || !(await contactsGranted())) return [];
+    const res = await loadDeviceContacts().catch(() => null);
+    if (res?.status !== 'ok') return [];
+    const matched = await matchContacts(res.contacts).catch(() => null);
+    if (matched) contactsMemo = { at: Date.now(), matched };
+    return matched || [];
+  })().finally(() => { contactsPending = null; });
+  return contactsPending;
+}
+
+/** À la déconnexion, ou après avoir ajouté quelqu'un depuis l'écran des contacts. */
+export function forgetContactsOnReiz() { contactsMemo = null; }

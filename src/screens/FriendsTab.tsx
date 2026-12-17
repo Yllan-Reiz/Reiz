@@ -8,7 +8,7 @@ import { cacheGet, cacheSet } from '../lib/cache';
 import { frError, sportName, localizeReason } from '../lib/helpers';
 import { signAvatars, signOne } from '../lib/storage';
 import { useCloseCircle, setClose } from '../lib/closeCircle';
-import { contactsAvailable, contactsGranted, loadDeviceContacts, matchContacts } from '../lib/contacts';
+import { contactsAvailable, contactsOnReiz } from '../lib/contacts';
 import { ShareProfileSheet } from '../components/ShareProfileSheet';
 import { ContactsScreen } from '../components/ContactsScreen';
 import { GlassSurface } from '../components/GlassSurface';
@@ -255,35 +255,35 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
       out.set(u.id, { id: u.id, full_name: u.full_name, username: u.username, avatar_url: u.avatar_url ?? null, reason, kind });
     };
 
-    if (contactsAvailable() && (await contactsGranted())) {
-      const res = await loadDeviceContacts().catch(() => null);
-      if (res?.status === 'ok') {
-        const matched = await matchContacts(res.contacts).catch(() => null);
-        (matched || []).forEach(m => add(m, t('friends.inContacts'), 'contact'));
-      }
-    }
-
-    const { data: mutual } = await supabase.rpc('suggest_friends', { p_limit: 12 });
-    (mutual || []).forEach((u: any) => add(u, tp('friends.mutual', u.mutual), 'mutual'));
-
-    // Même sport que toi (celui de ton profil, choisi à l'accueil).
-    const { data: me } = await supabase.from('users').select('sport').eq('id', uid).maybeSingle();
-    if (me?.sport && me.sport !== 'autre') {
+    // Les quatre sources se lisent en même temps (avant : l'une après l'autre), puis se rangent
+    // dans le même ordre qu'avant : contacts, amis d'amis, même sport, même objectif.
+    const sportPeople = async () => {
+      const { data: me } = await supabase.from('users').select('sport').eq('id', uid).maybeSingle();
+      if (!me?.sport || me.sport === 'autre') return [] as any[];
       const { data: same } = await supabase.rpc('discover_people', { p_terms: [me.sport], p_limit: 10 });
-      ((same as any[]) || []).filter(u => u.reason?.startsWith('Sport')).forEach(u => add(u, t('friends.sameSport', { sport: sportName(u.reason.replace('Sport : ', '')) }), 'sport'));
-    }
-
-    const { data: myObjs } = await supabase.from('objectives').select('title').eq('user_id', uid);
-    if (myObjs && myObjs.length > 0) {
+      return ((same as any[]) || []).filter(u => u.reason?.startsWith('Sport'));
+    };
+    const objectivePeople = async () => {
+      const { data: myObjs } = await supabase.from('objectives').select('title').eq('user_id', uid);
+      if (!myObjs || myObjs.length === 0) return [] as any[];
       const myKeywords = myObjs.flatMap((o: any) => o.title.toLowerCase().split(/\s+/)).filter((w: string) => w.length > 3);
       // Uniquement les objectifs publics : on ne révèle jamais les objectifs privés ou réservés aux amis.
       const { data } = await supabase.from('objectives').select('user_id, title, users!inner(id, full_name, username, avatar_url)').neq('user_id', uid).eq('visibility', 'public').limit(40);
-      const rows = ((data as any[]) || []).map(o => {
+      return ((data as any[]) || []).map(o => {
         const objWords = o.title.toLowerCase().split(/\s+/);
         return { o, match: myKeywords.some((k: string) => objWords.some((w: string) => w.includes(k) || k.includes(w))) };
-      }).sort((a, b) => Number(b.match) - Number(a.match));
-      rows.forEach(({ o }) => add(o.users, t('friends.reasonObjective', { title: o.title }), 'objective'));
-    }
+      }).sort((a, b) => Number(b.match) - Number(a.match)).map(r => r.o);
+    };
+    const [contacts, mutualRes, sport, objective] = await Promise.all([
+      contactsOnReiz().catch(() => [] as any[]),
+      Promise.resolve(supabase.rpc('suggest_friends', { p_limit: 12 })).catch(() => ({ data: null })),
+      sportPeople().catch(() => [] as any[]),
+      objectivePeople().catch(() => [] as any[]),
+    ]);
+    contacts.forEach(m => add(m, t('friends.inContacts'), 'contact'));
+    ((mutualRes as any).data || []).forEach((u: any) => add(u, tp('friends.mutual', u.mutual), 'mutual'));
+    sport.forEach(u => add(u, t('friends.sameSport', { sport: sportName(u.reason.replace('Sport : ', '')) }), 'sport'));
+    objective.forEach(o => add(o.users, t('friends.reasonObjective', { title: o.title }), 'objective'));
 
     // Les avatars des contacts sont déjà signés par matchContacts ; les autres sont encore des chemins.
     const top = [...out.values()].slice(0, 10);

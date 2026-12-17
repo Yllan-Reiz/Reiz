@@ -32,6 +32,7 @@ export type StoryData = {
   streak?: number;
   duoNames?: string;                // « Eden » ou « Eden et Logan » : séance en duo
   partnerPhotoUri?: string | null;  // photo de l'autre : les deux séances côte à côte
+  at?: string;                      // date du post partagé : les stickers comptent jusqu'à ce jour-là, pas jusqu'à aujourd'hui
 };
 
 // Visuel 9:16 aux couleurs de Reiz, prêt à poster en story Instagram. Le but : que ceux qui
@@ -53,7 +54,7 @@ export function ShareStoryModal({ visible, data, onClose, celebrate = false }: {
   const [loaded, setLoaded] = useState(0);
   const [busy, setBusy] = useState(false);
   // Stickers de story (01/12/2026, FEATURES.storyStickers) : la story photo reste la page 0, les stickers suivent.
-  const stick = useStickerData(visible, data?.username, data?.caption);
+  const stick = useStickerData(visible, data?.username, data?.caption, data?.at);
   const kinds = stick?.kinds ?? [];
   const [page, setPage] = useState(0);
   const [opened, setOpened] = useState(0);

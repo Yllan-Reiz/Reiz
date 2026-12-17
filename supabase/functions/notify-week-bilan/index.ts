@@ -139,6 +139,20 @@ function bilanText(lang: ReturnType<typeof asLang>, b: Bilan): { title: string; 
   return { title: t.weekBilanTitle, body: parts.join(' ') };
 }
 
+// Journal noté avant l'envoi. Renvoie les identifiants des lignes, dans l'ordre des messages, ou false si le journal
+// n'a pas pu être écrit (dans ce cas on n'envoie rien : mieux vaut un passage sauté qu'un doublon).
+async function noteFirst(supabase: any, rows: { user_id: string; kind: string; ref: string }[], label: string): Promise<(number | string)[] | false> {
+  if (rows.length === 0) return [];
+  const { data, error } = await supabase.from('encouragement_log').insert(rows).select('id');
+  if (error || !data || data.length !== rows.length) { console.error('journal ' + label, error?.message); return false; }
+  return data.map((r: any) => r.id);
+}
+async function unnoteFailed(supabase: any, ids: (number | string)[]) {
+  if (ids.length === 0) return;
+  const { error } = await supabase.from('encouragement_log').delete().in('id', ids);
+  if (error) console.error('journal : dé-noter', error.message);
+}
+
 Deno.serve(async (req) => {
   // Secret absent du projet : on refuse aussi (une fonction qui envoie des notifications ne reste jamais ouverte).
   const expected = Deno.env.get('CRON_SECRET');
@@ -297,13 +311,14 @@ Deno.serve(async (req) => {
       for (let i = out.length - 1; i >= 0; i--) if (blocked.has(out[i].userId)) out.splice(i, 1); }
     if (out.length === 0) return new Response('Il ne manque que toi : rien à envoyer');
     const unreadLast = await unreadCounts(supabase, out.map(m => m.userId));
+    // Noté AVANT l'envoi (17/12/2026) : une coupure entre les deux faisait repartir la notification au passage
+    // suivant. Les envois ratés sont ensuite dé-notés, pour être retentés.
+    const marks = force ? null : await noteFirst(supabase, out.map(m => ({ user_id: m.userId, kind: LAST_KIND, ref: m.ref })), 'il ne manque que toi');
+    if (marks === false) return new Response('Il ne manque que toi : journal indisponible, rien envoyé', { status: 500 });
     const res = await sendExpo(out.map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unreadLast.get(m.userId) || 0) + 1, data: { type: 'moment', kind: 'session' } })));
     const ok = out.filter((_, i) => res[i]?.ok);
     await forgetDeadTokens(supabase, out.filter((_, i) => res[i]?.dead).map(m => m.to));
-    if (ok.length > 0 && !force) {
-      const { error } = await supabase.from('encouragement_log').insert(ok.map(m => ({ user_id: m.userId, kind: LAST_KIND, ref: m.ref })));
-      if (error) console.error('journal il ne manque que toi', error.message);
-    }
+    if (marks) await unnoteFailed(supabase, marks.filter((_, i) => !res[i]?.ok));
     return new Response(`Il ne manque que toi : envoyé à ${ok.length}${out.length > ok.length ? `, ${out.length - ok.length} non partis` : ''}`);
   }
 
@@ -347,15 +362,14 @@ Deno.serve(async (req) => {
 
   // Pour la pastille de l'icône : les notifications non lues de ceux qui reçoivent le bilan, plus celui-ci.
   const unread = await unreadCounts(supabase, msgs.map(m => m.userId));
+  // Noté avant l'envoi, puis dé-noté si l'envoi rate : un échec est retenté au passage suivant, tant que la fenêtre
+  // est ouverte, et une coupure entre l'envoi et la note ne fait plus partir le bilan deux fois. Un jeton mort est effacé.
+  const marks = force ? null : await noteFirst(supabase, msgs.map(m => ({ user_id: m.userId, kind: KIND, ref: m.ref })), 'bilan');
+  if (marks === false) return new Response('Bilan : journal indisponible, rien envoyé', { status: 500 });
   const results = await sendExpo(msgs.map(m => ({ to: m.to, title: m.title, body: m.body, sound: 'default', badge: (unread.get(m.userId) || 0) + 1, data: { type: 'circle_week' } })));
-  // Seuls les bilans vraiment partis sont notés : un échec sera retenté au passage suivant, tant que la fenêtre est
-  // ouverte. Un jeton mort est effacé.
   const sent = msgs.filter((_, i) => results[i]?.ok);
   await forgetDeadTokens(supabase, msgs.filter((_, i) => results[i]?.dead).map(m => m.to));
-  if (sent.length > 0 && !force) {
-    const { error } = await supabase.from('encouragement_log').insert(sent.map(m => ({ user_id: m.userId, kind: KIND, ref: m.ref })));
-    if (error) console.error('journal du bilan', error.message);
-  }
+  if (marks) await unnoteFailed(supabase, marks.filter((_, i) => !results[i]?.ok));
   const lost = msgs.length - sent.length;
   return new Response(`Bilan envoyé à ${sent.length}${lost > 0 ? `, ${lost} non partis` : ''}`);
 });

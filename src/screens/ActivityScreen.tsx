@@ -209,7 +209,9 @@ function ActionCard({ icon, title, sub, button, faces, onPress }: { icon: any; t
   );
 }
 
-export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost, weekBoard }: {
+export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, onClose, onViewProfile, onOpenFriends, onDuoReply, onPost, weekBoard, openNotification }: {
+  /** Notification touchée : son post s'ouvre directement (commentaire, réaction, réponse). */
+  openNotification?: string | null;
   /** true : s'affiche par-dessus la page en cours (floutée) au lieu d'un fond à part. */
   overlay?: boolean;
   /** Navigation fluide : un profil est ouvert par-dessus l'Activité, qui reste montée. La vidéo du post s'arrête. */
@@ -343,6 +345,17 @@ export function ActivityScreen({ overlay, covered, currentUserId, backdropUrl, o
     if (!res) { Alert.alert(t('activity.postNotFound'), t('activity.postNotFoundText')); return; }
     setOpenPost({ ...res, comments });
   };
+
+  // Arrivé par une notification : on retrouve son post et on l'ouvre, comme un appui dans la liste.
+  const openedNotif = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openNotification || !currentUserId || openedNotif.current === openNotification) return;
+    openedNotif.current = openNotification;
+    supabase.from('notifications').select('type, update_id').eq('id', openNotification).maybeSingle().then(({ data }) => {
+      if (data?.update_id) showPost(data.update_id, ['comment', 'reply', 'comment_like'].includes(data.type));
+    }, () => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openNotification, currentUserId]);
 
   const onPressItem = (n: Row) => {
     if (n.update_id) return showPost(n.update_id, ['comment', 'reply', 'comment_like'].includes(n.type));

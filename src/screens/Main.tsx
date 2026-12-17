@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { loadPostFriends } from '../lib/postFriends';
 import { View, Text, TouchableOpacity, ScrollView, FlatList, Image, Alert, ActivityIndicator, Animated, Easing, Pressable, RefreshControl, StyleSheet, Platform, AppState, Keyboard, BackHandler } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +10,7 @@ import { supabase, currentUser, storedUserId } from '../lib/supabase';
 import { loadWeekState, frError, inUnit } from '../lib/helpers';
 import type { WeekState } from '../lib/weekly';
 import { signMany, signAvatars, signOne } from '../lib/storage';
-import { cacheGet, cacheSet } from '../lib/cache';
+import { cacheGet, cacheSet, memoGet, memoSet } from '../lib/cache';
 import { mark } from '../lib/perf';
 import { setAppBadge } from '../lib/badge';
 import { selectObjectives } from '../lib/objectives';
@@ -220,11 +221,15 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   // La semaine du cercle (FEATURES.circleWeek) : son tableau s'ouvre par-dessus le fil, comme l'Activité.
   const [showWeekBoard, setShowWeekBoard] = useState(false);
   // Le défi des promos (FEATURES.promoChallenge, 11/12/2026) : sa carte en haut du fil, son classement par-dessus.
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  // Gardé en mémoire puis sur le téléphone : la carte est là dès l'ouverture, au lieu d'arriver après les posts.
+  const [challenge, setChallengeRaw] = useState<Challenge | null>(() => memoGet<Challenge | null>('challenge'));
+  const setChallenge = (c: Challenge | null) => { memoSet('challenge', c); cacheSet('challenge', c); setChallengeRaw(c); };
   const [showChallenge, setShowChallenge] = useState(false);
   // Notification du défi (dimanche 19 h, data.type « promo_challenge ») touchée : l'heure de l'appui. Le classement
   // s'ouvre dès que le défi est relu (comme le bilan du cercle avec weekAsk).
   const [challengeAsk, setChallengeAsk] = useState(0);
+  // Notification touchée (« X a commenté ») : son identifiant, pour que l'Activité ouvre le post tout de suite.
+  const [openNotification, setOpenNotification] = useState<string | null>(null);
   // Navigation fluide : le fil reste monté sous les autres onglets, sous l'Activité et sous un profil. Il n'est
   // « à l'écran » que si rien ne le recouvre : c'est ce qui autorise ses vidéos et ses animations à tourner.
   // Interrupteur éteint : toujours vrai (le fil n'existe que quand on le regarde).
@@ -285,6 +290,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   useEffect(() => {
     if (!FEATURES.promoChallenge || !userId) return;
     let alive = true;
+    if (memoGet('challenge') == null) cacheGet<Challenge | null>('challenge', 7 * 24 * 3600 * 1000).then(c => { if (alive && c && memoGet('challenge') == null) setChallengeRaw(c); });
     loadChallenge().then(d => { if (alive) setChallenge(d); }).catch(() => {});
     return () => { alive = false; };
   }, [userId, winsKey, feedFocusKey, week?.done, challengeAsk]);
@@ -512,6 +518,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   };
 
   // Objectifs déjà affichés (mémoire locale) : pas de roue de chargement, juste une mise à jour discrète.
+  const objectivesSig = useMemo(() => objectives.map(o => `${o.id}:${o.current_value}:${o.target_value}:${o.unit}:${o.visibility}:${o.is_completed ? 1 : 0}:${o.title}`).join('|'), [objectives]);
   const objectivesPainted = useRef(false);
 
   const fetchObjectives = async (silent = false) => {
@@ -738,6 +745,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
       myInviteLink(uid).catch(() => {}); // lien d'invitation prêt avant le premier partage
       // Empreinte floue de mes dernières séances (fil de découverte), sans gêner l'ouverture.
       if (FEATURES.discoverFeed) setTimeout(() => { healMyBlurhashes(uid).catch(() => {}); }, 5000);
+      // Les amis de « Avec qui ? », prêts avant le premier appui sur « + ».
+      setTimeout(() => { loadPostFriends(uid).catch(() => {}); }, 2500);
       loadWeekState(uid).then(w => applyWeek(uid, w), () => {});
       // Les flammes de tout le cercle, à côté des photos de profil (elle remplace la série du haut du fil).
       loadFlames().catch(() => {});
@@ -769,7 +778,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     }
     setProfileStack([]);
     // Les nouveaux push envoient « activity » : on ouvre directement le fil d'activité.
-    setShowActivity(navIntent === 'activity');
+    const activityIntent = navIntent === 'activity' || navIntent.startsWith('activity:');
+    setShowActivity(activityIntent);
+    setOpenNotification(navIntent.startsWith('activity:') ? navIntent.slice('activity:'.length) : null);
     // Bilan du cercle : le fil, puis le tableau de la semaine (voir weekAsk). Toute autre notification le referme,
     // sinon l'Activité s'ouvrait cachée dessous.
     if (navIntent === 'circle_week') setWeekAsk(Date.now());
@@ -900,7 +911,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
       currentUserId={userId}
       backdropUrl={myAvatar}
       weekBoard={weekPill}
-      onClose={() => { setShowActivity(false); setUnreadCount(0); setAppBadge(0); askNotifs('reaction', 450); }}
+      openNotification={openNotification}
+      onClose={() => { setOpenNotification(null); setShowActivity(false); setUnreadCount(0); setAppBadge(0); askNotifs('reaction', 450); }}
       onViewProfile={openProfile}
       onOpenFriends={() => { setShowActivity(false); setUnreadCount(0); setTab('friends'); }}
       onDuoReply={(authorId) => onPost({ duoWith: authorId })}
@@ -1183,7 +1195,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
           streak={streak}
           onCreateObjective={() => setTab('objectives')}
           // Mes objectifs ont changé dans l'onglet Objectifs : le profil, resté monté, se relit à son retour.
-          syncKey={layered ? objectives : undefined}
+          // Une empreinte (pas le tableau lui-même) : relire les mêmes objectifs ne recharge plus tout le profil.
+          syncKey={layered ? objectivesSig : undefined}
           onObjectivesChanged={() => { fetchObjectives(true); if (userId) loadFeedPage(0, userId, true); }}
         />
         </Pane>
