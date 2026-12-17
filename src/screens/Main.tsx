@@ -904,14 +904,14 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     return () => sub.remove();
   }, [profileStack.length, showActivity, tab, showWeekBoard, showChallenge, covered]);
 
-  if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
-  // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.
-  seenTabs.add(tab);
   // Onglet Cercle : l'onglet Objectifs n'existe plus, ce qui y menait (widget, notification « Nouvel objectif »)
   // arrive sur le profil, où sont maintenant les objectifs.
   useEffect(() => { if (circleTab && tab === 'objectives') setTab('profile'); }, [circleTab, tab]);
   // Chaque onglet ouvert est compté (17/12/2026) : avant, rien ne disait combien de gens allaient dans chacun.
   useEffect(() => { track('tab_open', { tab }, tab); }, [tab]);
+  if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
+  // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.
+  seenTabs.add(tab);
   const tabMounted = (name: string) => (layered ? seenTabs.has(name) : tab === name);
   // Un onglet est « actif » s'il est à l'écran et que rien ne le recouvre (ni profil, ni Activité).
   const tabActive = (name: string) => tab === name && !profileOpen && !showActivity && !showWeekBoard && !showChallenge;
