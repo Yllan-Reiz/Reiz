@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, Platform, ActivityIndicator, StyleSheet, Animated, Keyboard, Easing } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, Platform, ActivityIndicator, StyleSheet, Keyboard, Animated, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,19 +25,24 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (target) { setPicked(0); setOwn(''); setBusy(false); } }, [target]);
 
-  // La fenêtre monte avec le clavier, à la même vitesse que lui (demande de Yllan, 17/12/2026) : on suit ses
-  // événements plutôt que KeyboardAvoidingView, qui dans une fenêtre modale la laissait sous le clavier.
+  // La fenêtre monte avec le clavier, collée à lui (demandes de Yllan, 17/12/2026). Sur son iPhone, la première
+  // version partait à côté du clavier et montait trop haut : avec les phrases en liste, elle dépassait sous l'heure.
+  // Désormais la fenêtre garde toujours la même taille (phrases en pastilles qu'on fait glisser) et se déplace d'un
+  // bloc, sur un ressort réglé image par image sur le clavier filmé au simulateur : 56 % du trajet en 67 ms, 95 % en
+  // 200 ms (ressort sans rebond, raideur 900, amortissement 60).
   const lift = useRef(new Animated.Value(0)).current;
+  const [typing, setTyping] = useState(false);
+  const bottomPad = Math.max(insets.bottom, 16) + 4;
   useEffect(() => {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
-    const move = (to: number, duration?: number) => Animated.timing(lift, {
-      toValue: to, duration: Platform.OS === 'ios' ? duration || 250 : 160, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77), useNativeDriver: true,
-    }).start();
-    const a = Keyboard.addListener(showEvt, e => move(-(e.endCoordinates.height - insets.bottom), e.duration));
-    const b = Keyboard.addListener(hideEvt, e => move(0, e?.duration));
+    const follow = (to: number) => Animated.spring(lift, { toValue: to, mass: 1, stiffness: 900, damping: 60, useNativeDriver: true }).start();
+    const a = Keyboard.addListener(showEvt, e => { setTyping(true); follow(-Math.max(0, e.endCoordinates.height - bottomPad + 12)); });
+    const b = Keyboard.addListener(hideEvt, () => { setTyping(false); follow(0); });
     return () => { a.remove(); b.remove(); };
-  }, [lift, insets.bottom]);
+  }, [lift, bottomPad]);
+  // Toucher le fond pendant l'écriture range le clavier ; sans clavier, il ferme la fenêtre.
+  const tapOutside = () => { if (typing) Keyboard.dismiss(); else onClose(); };
 
   const first = target ? target.full_name.split(' ')[0] : '';
   const lines = [
@@ -59,9 +64,9 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
     // Verre liquide, comme la feuille des commentaires (demande de Yllan, 17/12/2026) : on voit le cercle flouté dessous.
     <Modal visible={!!target} transparent animationType="slide" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={onClose}>
       <View style={{ flex: 1 }}>
-        <Pressable style={{ flex: 1, justifyContent: 'flex-end' }} onPress={() => { Keyboard.dismiss(); onClose(); }} accessibilityLabel={t('common.cancel')}>
+        <Pressable style={{ flex: 1, justifyContent: 'flex-end' }} onPress={tapOutside} accessibilityLabel={t('common.cancel')}>
           <Animated.View style={{ transform: [{ translateY: lift }] }}>
-          <Pressable onPress={() => {}} style={{ paddingTop: 8, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 4 }}>
+          <Pressable onPress={() => {}} style={{ paddingTop: 8, paddingHorizontal: 16, paddingBottom: bottomPad }}>
             {/* Déborde en bas : seuls les coins du haut sont arrondis. */}
             <GlassSurface radius={30} intensity={60} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: -60 }}>
               <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,10,0.2)' }]} />
@@ -80,7 +85,7 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
               </TouchableOpacity>
             </View>
 
-            <View style={{ gap: 8, marginTop: 16 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -16, marginTop: 16 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
               {lines.map((l, i) => {
                 const on = !own.trim() && picked === i;
                 return (
@@ -90,13 +95,14 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
                     activeOpacity={0.8}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on }}
-                    style={{ minHeight: 48, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.1)' }}
+                    style={{ height: 42, borderRadius: 21, paddingHorizontal: 16, justifyContent: 'center', backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.1)' }}
                   >
-                    <Text style={{ flex: 1, color: on ? '#000' : '#fff', fontSize: 15, lineHeight: 20, fontFamily: F.bold }} maxFontSizeMultiplier={1.2}>{l}</Text>
-                    {on && <Ionicons name="checkmark" size={18} color="#000" />}
+                    <Text style={{ color: on ? '#000' : '#fff', fontSize: 14, fontFamily: F.bold }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{l}</Text>
                   </TouchableOpacity>
                 );
               })}
+            </ScrollView>
+            <View style={{ marginTop: 10 }}>
               <TextInput
                 value={own}
                 onChangeText={v => setOwn(v.slice(0, MAX))}
