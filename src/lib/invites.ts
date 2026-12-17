@@ -150,7 +150,35 @@ export async function consumePendingInvite(currentUserId: string, createdAt?: st
   const { data, error } = await supabase.rpc('claim_invite');
   if (error || data?.status === 'no_profile') return { status: 'none' }; // profil pas encore créé, réseau, fonction absente : on réessaiera
   AsyncStorage.setItem(CLAIMED_KEY(currentUserId), '1').catch(() => {});
+  // Phase 62 : un lien de groupe retrouvé au réseau (le wifi d'une école) peut être celui d'un camarade. On demande
+  // avant de faire entrer, au lieu de rendre ami d'office avec tout le groupe quelqu'un qui n'a rien touché.
+  if (data?.status === 'group_offer') {
+    const group = readGroup(data);
+    if (!group || typeof data.code !== 'string') return { status: 'none' };
+    if (!(await confirmGroup(group))) { track('group_offer', { accepted: false }); return { status: 'none' }; }
+    track('group_offer', { accepted: true });
+    const r = await supabase.rpc('claim_group_invite', { p_code: data.code });
+    if (r.error) return { status: 'none' };
+    const st = r.data?.status;
+    const known = st === 'friends' || st === 'already' || st === 'full' || st === 'closed';
+    return remember({ status: known ? st : 'none', name: r.data?.name ?? null, group: readGroup(r.data) });
+  }
   return remember({ status: data?.status === 'friends' ? 'friends' : 'none', name: data?.name ?? null, group: readGroup(data) });
+}
+
+/** « Rejoindre BDS ENSEA ? » : vrai si la personne dit oui. */
+function confirmGroup(group: InviteGroup): Promise<boolean> {
+  return new Promise(resolve => {
+    Alert.alert(
+      t('invite.groupOfferTitle', { name: group.name }),
+      t('invite.groupOfferText'),
+      [
+        { text: t('invite.groupOfferNo'), style: 'cancel', onPress: () => resolve(false) },
+        { text: t('invite.groupOfferYes'), onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    );
+  });
 }
 
 // Le compte d'un pseudo, ou d'un ancien pseudo (phase 60 : un lien partagé avant un changement de pseudo marche encore).

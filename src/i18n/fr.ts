@@ -1348,6 +1348,10 @@ export const fr = {
     pinFailed: "Impossible d'épingler ce post.",
   },
   invite: {
+    groupOfferTitle: 'Rejoindre {name} ?',
+    groupOfferText: "Quelqu'un a ouvert le lien de ce groupe sur le même réseau que toi, juste avant ton inscription. Si c'était toi, rejoins-le : tu deviens ami avec ses membres.",
+    groupOfferYes: 'Rejoindre',
+    groupOfferNo: "Ce n'était pas moi",
     linkText: "Je me suis fixé un objectif sur Reiz. Suis-moi, ça m'oblige à m'y tenir : {link}",
     text: 'Je suis sur Reiz : mon cercle voit ma progression chaque jour. Rejoins-moi, on se motive.',
     addMe: ' Ajoute-moi : @{username}',

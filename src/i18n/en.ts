@@ -1346,6 +1346,10 @@ export const en: Dict = {
     pinFailed: "Couldn't pin this post.",
   },
   invite: {
+    groupOfferTitle: 'Join {name}?',
+    groupOfferText: "Someone opened this group's link on the same network as you, just before you signed up. If it was you, join it: you become friends with its members.",
+    groupOfferYes: 'Join',
+    groupOfferNo: "It wasn't me",
     linkText: "I set myself a goal on Reiz. Follow me, it keeps me honest: {link}",
     text: "I'm on Reiz: my circle sees my progress every day. Join me, let's keep each other going.",
     addMe: ' Add me: @{username}',

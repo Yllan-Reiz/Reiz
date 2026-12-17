@@ -1346,6 +1346,10 @@ export const es: Dict = {
     pinFailed: 'No se ha podido fijar esta publicación.',
   },
   invite: {
+    groupOfferTitle: '¿Unirte a {name}?',
+    groupOfferText: 'Alguien abrió el enlace de este grupo en la misma red que tú, justo antes de que te registraras. Si fuiste tú, únete: te harás amigo de sus miembros.',
+    groupOfferYes: 'Unirme',
+    groupOfferNo: 'No fui yo',
     linkText: "Me he puesto un objetivo en Reiz. Sígueme, así no me escaqueo: {link}",
     text: 'Estoy en Reiz: mi círculo ve mi progreso cada día. Únete, nos motivamos juntos.',
     addMe: ' Añádeme: @{username}',
