@@ -31,6 +31,8 @@ import { FEATURES } from '../lib/features';
 export type Badge = {
   id: string; emoji: string; title: string; desc: string; earned: boolean; progress?: string;
   level: number; value: number; next: number | null; color: string;
+  /** Badge sans niveaux, qui ne se gagne pas (Pionnier) : jamais montré grisé, ni pastille ni jauge. */
+  special?: boolean;
 };
 
 const dayKey = (iso: string) => {
@@ -70,7 +72,17 @@ const BADGE_META: { id: string; emoji: string; title: string }[] = [
   { id: 'p50', emoji: '💯', title: t('badgeNames.p50') },
 ];
 
-export function computeBadges(posts: Update[], objectives: Objective[]): Badge[] {
+/** Le badge des membres de la bêta (src/lib/pioneers.ts) : en tête, quand la personne en est. */
+const PIONEER_BADGE = (): Badge => ({
+  id: 'pioneer', emoji: '🚩', title: t('badgeNames.pioneer'), desc: t('badges.pioneer'),
+  earned: true, level: 1, value: 1, next: null, color: '#f2d7a0', special: true,
+});
+
+export function computeBadges(posts: Update[], objectives: Objective[], pioneer = false): Badge[] {
+  return [...(pioneer ? [PIONEER_BADGE()] : []), ...computeLevelBadges(posts, objectives)];
+}
+
+function computeLevelBadges(posts: Update[], objectives: Objective[]): Badge[] {
   const n = posts.length;
   const streak = bestStreak(posts);
   const hour = (p: Update) => new Date(p.created_at).getHours();
@@ -140,14 +152,14 @@ export function BadgesStrip({ badges, own, grid, noTitle }: { badges: Badge[]; o
   );
 }
 
-const badgeLabel = (b: Badge) => (b.earned ? t('profileSec.badgeLevelA11y', { title: b.title, level: b.level, max: MAX_LEVEL }) : t('profileSec.badgeLockedA11y', { title: b.title }));
+const badgeLabel = (b: Badge) => (b.special ? b.title : b.earned ? t('profileSec.badgeLevelA11y', { title: b.title, level: b.level, max: MAX_LEVEL }) : t('profileSec.badgeLockedA11y', { title: b.title }));
 
 /** L'image du badge, avec en bas à droite une pastille de la couleur du badge qui porte son niveau. */
 function BadgeImage({ b, size }: { b: Badge; size: number }) {
   return (
     <View style={{ width: size, height: size }}>
       <Image source={badgeImage(b.id, Math.max(1, b.level))} style={{ width: size, height: size, opacity: b.earned ? 1 : 0.22 }} resizeMode="contain" />
-      {b.earned && (
+      {b.earned && !b.special && (
         <View style={{ position: 'absolute', right: 0, bottom: 0, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: b.color, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#0a0a0a' }}>
           <Text style={{ color: '#000', fontSize: 11, fontFamily: F.black }}>{b.level}</Text>
         </View>
@@ -167,6 +179,9 @@ function BadgeDetail({ badge, onClose }: { badge: Badge | null; onClose: () => v
         <TouchableOpacity activeOpacity={1} style={{ width: '100%', maxWidth: 340, backgroundColor: '#111', borderRadius: 28, borderWidth: 1, borderColor: '#1f1f1f', alignItems: 'center', padding: 24 }}>
           <Image source={badgeImage(badge.id, Math.max(1, badge.level))} style={{ width: 170, height: 170, opacity: badge.earned ? 1 : 0.3 }} resizeMode="contain" />
           <Text style={{ color: '#fff', fontSize: 22, fontFamily: F.black, letterSpacing: -0.5, marginTop: 6 }}>{badge.title}</Text>
+          {badge.special ? (
+            <Text style={{ color: '#aaa', fontSize: 14, fontFamily: F.regular, textAlign: 'center', lineHeight: 21, marginTop: 10 }}>{badge.desc}</Text>
+          ) : <>
           {/* 6 segments : un par niveau, remplis dans la couleur du badge. */}
           <View style={{ flexDirection: 'row', gap: 5, marginTop: 12 }}>
             {Array.from({ length: MAX_LEVEL }, (_, i) => (
@@ -189,6 +204,7 @@ function BadgeDetail({ badge, onClose }: { badge: Badge | null; onClose: () => v
               </Text>
             </>
           )}
+          </>}
         </TouchableOpacity>
       </TouchableOpacity>
     </Modal>

@@ -13,6 +13,8 @@ export const BADGE_IMAGES: Record<string, any> = {
   night: require('../../assets/badges/couche-tard.png'),
   s30: require('../../assets/badges/inarretable.png'),
   p50: require('../../assets/badges/acharne.png'),
+  // Pionnier (17/12/2026) : membres de la bêta, badge unique sans niveaux.
+  pioneer: require('../../assets/badges/pionnier.png'),
 };
 
 // Quand la planche HD sera découpée : ajouter ici les 6 images de chaque badge (niveau 1 à 6, dans

@@ -499,6 +499,7 @@ export const es: Dict = {
     night: 'Noctámbulo',
     s30: 'Imparable',
     p50: 'Incansable',
+    pioneer: 'Pionero',
   },
   profileSec: {
     badges: 'Insignias',
@@ -1373,6 +1374,7 @@ export const es: Dict = {
     nth: '{n}.º dúo',
   },
   badges: {
+    pioneer: "Aquí desde el principio: uno de los miembros de la beta de Reiz, antes del lanzamiento. Esta insignia ya no se puede conseguir.",
     first: { one: 'Publica tu primer progreso.', other: 'Publica {count} progresos.' },
     streak: { one: 'Publica {count} día seguido.', other: 'Publica {count} días seguidos.' },
     goal: { one: 'Alcanza la meta de un objetivo.', other: 'Alcanza la meta de {count} objetivos.' },

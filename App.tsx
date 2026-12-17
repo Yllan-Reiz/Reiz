@@ -131,9 +131,18 @@ function AppInner() {
     // app ouverte. Le ref est consommé après connexion (cf. onAuthStateChange ci-dessous).
     // Carte du duo (Activité en direct) touchée : reiz://duo/<id de l'ami> ouvre la publication avec lui identifié.
     const openDuo = (url: string | null) => {
+      // Widget de l'écran d'accueil touché (1.9.0) : reiz://ouvrir/<page>. « publier » rejoint la publication
+      // ci-dessous ; les autres pages passent par la destination du fil, comme une notification.
+      const widget = url?.match(/^reiz:\/\/ouvrir\/([a-z]+)/i)?.[1]?.toLowerCase();
+      if (widget) track('widget_open', { page: widget });
+      if (widget && widget !== 'publier') {
+        const intent = ({ profil: 'my_profile', objectifs: 'my_objectives', fil: 'feed' } as Record<string, string>)[widget];
+        if (intent) setNavIntent(intent);
+        return;
+      }
       // Carte « semaine » (jauge de fin de semaine) touchée : reiz://post ouvre la publication.
-      if (/^reiz:\/\/post\b/i.test(url || '')) {
-        track('post_open', { from: 'week_card' });
+      if (widget === 'publier' || /^reiz:\/\/post\b/i.test(url || '')) {
+        track('post_open', { from: widget ? 'widget' : 'week_card' });
         // Rien d'une publication précédente (ami du duo, objectif d'une notification) ne reste coché.
         setPostDuoWith(null);
         setPostObjective(null);

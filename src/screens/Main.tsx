@@ -793,6 +793,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     // Objectif atteint puis « Nouvel objectif » : l'onglet des objectifs, création ouverte.
     // Notification « fixe ton premier objectif » : sans objectif, c'est le parcours de l'accueil qui s'ouvre.
     if (navIntent === 'new_objective') { setTab('objectives'); openCreate(); onNavIntentHandled?.(); return; }
+    // Widgets de l'écran d'accueil (1.9.0) : la flamme ouvre son profil, la semaine ses objectifs.
+    if (navIntent === 'my_profile') { setTab('profile'); onNavIntentHandled?.(); return; }
+    if (navIntent === 'my_objectives') { setTab('objectives'); onNavIntentHandled?.(); return; }
     setTab(navIntent === 'friend_request' ? 'friends' : 'feed');
     onNavIntentHandled?.();
   }, [navIntent, covered]);
