@@ -11,7 +11,7 @@ import { CachedImage } from './CachedImage';
 import { sendNudge } from './CircleRhythmCard';
 import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 import { seedPerson } from '../lib/people';
-import { byGoal, type CircleWeek, type WeekRow } from '../lib/circleWeek';
+import { POINTS, goalShare, type CircleWeek, type WeekRow } from '../lib/circleWeek';
 import { DAY_LETTERS, DAY_LONG, GUTTER } from '../constants';
 import { F, s } from '../styles';
 import { t, tp, formatDate, lang } from '../i18n';
@@ -132,7 +132,11 @@ function Row({ r, me, todayIdx, small, nudged, onNudge, onOpenProfile, byRate = 
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 7 }}>
           <Week r={r} todayIdx={todayIdx} small={small} />
           <View style={{ height: 22, minWidth: 40, alignItems: 'flex-end', justifyContent: 'center' }}>
-            {r.weekDone && !byRate ? (
+            {byRate ? (
+              <Text style={{ color: '#fff', fontSize: 14, lineHeight: 18, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.2}>
+                {r.score}<Text style={{ color: 'rgba(255,255,255,0.5)', fontFamily: F.semibold }}>{` ${t('circleWeek.ptsShort')}`}</Text>
+              </Text>
+            ) : r.weekDone ? (
               <View style={st.valid}><Ionicons name="checkmark" size={13} color="#000" /></View>
             ) : (
               <Text style={{ color: '#fff', fontSize: 14, lineHeight: 18, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.2}>
@@ -403,7 +407,7 @@ export function CircleWeekPanel({ data, me, onOpenProfile, page = 'board' }: { d
           </View>
         )}
 
-        {podium.length > 0 && <Podium rows={podium} me={me} todayIdx={todayIdx} onOpenProfile={onOpenProfile} />}
+        {podium.length > 0 && <Podium rows={podium} me={me} onOpenProfile={onOpenProfile} />}
         {ranked.length > 3 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secRanking')}</Text>}
         {ranked.slice(3).map(row)}
       </View>
@@ -421,7 +425,7 @@ function ordinal(n: number) {
   return `${n}${tail}`;
 }
 
-/** La phrase de ta place au classement à l'objectif : ce qu'il te reste pour atteindre ton objectif, et ta place. */
+/** La phrase de ta place au classement aux points, et ce que rapporte ta prochaine séance. */
 function placeLine(data: CircleWeek, ranked: WeekRow[]): { title: string; sub?: string } | null {
   const mine = data.rows.find(r => r.me);
   if (!mine || mine.quota <= 0) return null;
@@ -429,32 +433,31 @@ function placeLine(data: CircleWeek, ranked: WeekRow[]): { title: string; sub?: 
   // Un jour ne compte qu'une fois : les jours qui restent, sans aujourd'hui si j'ai déjà posté.
   const daysOpen = data.daysLeft - (mine.posted[todayIdx] ? 1 : 0);
   const others = ranked.filter(r => !r.me);
-  const arrived = others.filter(r => r.weekDone);
-  // Ma place si j'avais `done` séances. Objectif atteint maintenant : après tous ceux qui l'ont déjà atteint.
-  const at = new Map<string, number | null>(others.map((r, i) => [r.id, r.weekDone ? i : null]));
-  const placeWith = (done: number) => {
-    const me = { ...mine, done };
-    at.set(mine.id, done >= mine.quota ? arrived.length + 0.5 : null);
-    return 1 + others.filter(r => byGoal(r, me, at) < 0).length;
+  const arrived = data.rows.filter(r => r.weekDone && !r.me).length;
+  // Ce que rapporte une séance de plus maintenant (sans compter l'heure ni « premier du cercle », qu'on ne connaît pas).
+  const gainOf = (done: number) => {
+    const next = { done: done + 1, quota: mine.quota };
+    const goal = Math.round(POINTS.goal * goalShare(next)) - Math.round(POINTS.goal * goalShare({ done, quota: mine.quota }));
+    const reaching = !mine.weekDone && next.done >= mine.quota;
+    const extra = next.done > mine.quota && next.done - mine.quota <= POINTS.extraMax ? POINTS.extra : 0;
+    return goal + (reaching ? POINTS.reached + (POINTS.order[arrived] ?? 0) : 0) + extra;
   };
+  const placeWith = (score: number) => 1 + others.filter(r => r.score >= score).length;
   if (mine.place === null) {
-    return daysOpen > 0 ? { title: t('circleWeek.placeEnter', { rank: ordinal(placeWith(1)) }) } : null;
+    return daysOpen > 0 ? { title: t('circleWeek.placeEnter', { rank: ordinal(placeWith(gainOf(0) + POINTS.onTime / 2)) }) } : null;
   }
   const rank = ordinal(mine.place);
-  if (mine.weekDone) return { title: mine.place === 1 ? t('circleWeek.placeFirst') : t('circleWeek.placeGoalDone', { rank }) };
-  const left = mine.quota - mine.done;
-  if (left > daysOpen) return { title: t('circleWeek.placeDone', { rank }), sub: t('circleWeek.placeKeep') };
-  const next = placeWith(mine.quota);
-  return {
-    title: tp('circleWeek.placeGoalLeft', left),
-    sub: next < mine.place ? t('circleWeek.placeGoalJump', { rank, next: ordinal(next) })
-      : arrived.length > 0 ? tp('circleWeek.placeGoalBehind', arrived.length, { rank })
-      : t('circleWeek.placeGoalLead', { rank }),
-  };
+  if (mine.place === 1) return { title: t('circleWeek.placeFirst'), sub: t('circleWeek.placeLead', { score: mine.score }) };
+  const title = t('circleWeek.placeScore', { rank, score: mine.score });
+  if (daysOpen <= 0) return { title };
+  const gain = gainOf(mine.done);
+  if (gain <= 0) return { title, sub: t('circleWeek.placeBonusTip') };
+  const next = placeWith(mine.score + gain);
+  return { title, sub: next < mine.place ? t('circleWeek.placeGainPass', { gain, next: ordinal(next) }) : t('circleWeek.placeGain', { gain }) };
 }
 
-/** Le podium des trois premiers à l'objectif : 2e, 1er, 3e, comme une vraie marche. */
-function Podium({ rows, me, todayIdx, onOpenProfile }: { rows: WeekRow[]; me: Me; todayIdx: number; onOpenProfile: (id: string) => void }) {
+/** Le podium des trois meilleurs scores de la semaine : 2e, 1er, 3e, comme une vraie marche. */
+function Podium({ rows, me, onOpenProfile }: { rows: WeekRow[]; me: Me; onOpenProfile: (id: string) => void }) {
   const order = [rows[1], rows[0], rows[2]];
   const step = [40, 58, 28];
   const face = [52, 64, 52];
@@ -471,7 +474,7 @@ function Podium({ rows, me, todayIdx, onOpenProfile }: { rows: WeekRow[]; me: Me
               </View>
               <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold, marginTop: 6, maxWidth: 96 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{firstName(r)}</Text>
               <Text style={{ color: 'rgba(255,255,255,0.55)', fontSize: 12, fontFamily: F.semibold, marginTop: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-                {r.weekDone ? (r.validatedDay === null || r.validatedDay === todayIdx ? t('circleWeek.doneToday') : t('circleWeek.doneOn', { day: DAY_LONG[r.validatedDay] })) : tp('circleWeek.sessionsOf', r.done, { quota: r.quota })}
+                {t('circleWeek.pts', { score: r.score })}
               </Text>
             </TouchableOpacity>
           ) : <View style={{ height: 52 }} />}

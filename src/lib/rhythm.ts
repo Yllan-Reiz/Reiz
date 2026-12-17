@@ -29,6 +29,9 @@ export type FriendRhythm = {
   /** Il lui reste au moins autant de séances à faire que de jours dans la semaine. */
   behind: boolean;
   activeThisWeek: boolean;
+  /** Heures de ses séances visibles des 30 derniers jours (ms) : les points de la semaine du cercle (heure habituelle,
+   *  premier du cercle à poster). */
+  times: number[];
 };
 
 export type CircleRhythm = {
@@ -118,6 +121,7 @@ async function computeCircleRhythm(force: boolean): Promise<CircleRhythm | null>
     return {
       id: p.id, full_name: p.full_name, avatar_url: p.avatar_url ? signed[p.avatar_url] ?? null : null,
       posted, scheduled, quota, done, weekDone, validatedAt: validatedAt(dates, quota), weeks: weekState(dates, goalsOf.get(p.id) || []).weeks, daysAgo, behind, activeThisWeek: posted.some(Boolean),
+      times: dates.map(d => d.getTime()),
     };
   });
 
