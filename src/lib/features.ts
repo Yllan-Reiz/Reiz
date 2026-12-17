@@ -184,8 +184,9 @@ export const FEATURES = {
    *  le défi en cours et la semaine du cercle (ouverte à tous avec lui). Les objectifs passent sur le profil
    *  (bouton « Nouvel objectif »). À `false` : l'onglet Objectifs revient, code intact (components/ObjectivesTab.tsx).
    *  ANDROID : coupé tant qu'il n'y a pas été essayé (même règle que smoothNav).
-   *  17/12/2026 : d'abord pour Yllan seul (CIRCLE_TAB_TESTERS), à sa demande. Toujours passer par `circleTabOn(pseudo)`. */
-  circleTab: false,
+   *  17/12/2026 : d'abord pour Yllan seul (CIRCLE_TAB_TESTERS), à sa demande, puis ouvert à tous sur iPhone dans la 1.9
+   *  (décision de Yllan le 17/12 au soir). Toujours passer par `circleTabOn(pseudo)`. */
+  circleTab: true,
 
   // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
   // story » d'avant, tel quel.

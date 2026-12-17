@@ -1,4 +1,4 @@
-# Build 1.9.0 (26) : les widgets
+# Build 1.9.0 : widgets, badge Pionnier et onglet Cercle
 
 ## Pourquoi un build
 
@@ -29,6 +29,10 @@ runtimeVersion reste 1.2.0 : le code JS appelle le module de façon facultative,
    - coller les nouveautés ci-dessous dans les cinq langues ;
    - régler la publication sur « manuellement » ;
    - c'est Yllan qui clique « Ajouter pour vérification ».
+4. 17/12/2026 au soir : le build 26 ne contenait ni les widgets cliquables, ni le badge Pionnier, ni l'onglet Cercle.
+   NE PAS le soumettre. Réunion des branches (commit cff119f, branche essai/onglet-cercle), onglet Cercle ouvert à
+   tous sur iPhone (FEATURES.circleTab), widget « Ton cercle » vers l'onglet Cercle, puis nouveau build : c'est lui
+   qu'il faut rattacher à la version 1.9.0.
 
 ## Nouveautés pour l'App Store
 
@@ -40,6 +44,9 @@ Reiz arrive sur ton écran d'accueil.
 
 Quatre widgets : ta flamme, ta semaine jour par jour, qui de ton cercle a posté aujourd'hui, et ton prochain rendez-vous.
 Appuie longuement sur ton écran d'accueil, touche « + » et cherche Reiz.
+Nouvel onglet Cercle : le classement de la semaine au taux de séances, le podium, ta place, et ceux qui n'ont pas encore posté.
+Relance un ami avec une phrase à toi, il la reçoit en notification.
+Les profils de tes amis s'ouvrent tout de suite.
 Partage le profil d'un ami avec sa carte et son QR code.
 Range un post dans tes archives sans le supprimer.
 Mets un ami en sourdine, choisis tes notifications par famille ou mets-les en pause.
@@ -51,6 +58,9 @@ Reiz is on your Home Screen.
 
 Four widgets: your flame, your week day by day, who in your circle posted today, and your next workout time.
 Touch and hold your Home Screen, tap "+" and search for Reiz.
+New Circle tab: this week's ranking by session rate, the podium, your place, and who hasn't posted yet.
+Nudge a friend with your own words, they get it as a notification.
+Your friends' profiles open instantly.
 Share a friend's profile with their card and QR code.
 Archive a post without deleting it.
 Mute a friend, pick your notifications by type, or pause them.
@@ -62,6 +72,9 @@ Reiz llega a tu pantalla de inicio.
 
 Cuatro widgets: tu llama, tu semana día a día, quién de tu círculo ha publicado hoy y tu próxima cita.
 Mantén pulsada la pantalla de inicio, toca « + » y busca Reiz.
+Nueva pestaña Círculo: la clasificación de la semana por ritmo de sesiones, el podio, tu puesto y quién aún no ha publicado.
+Dale un empujón a un amigo con tu propia frase, le llega como notificación.
+Los perfiles de tus amigos se abren al instante.
 Comparte el perfil de un amigo con su tarjeta y su código QR.
 Archiva una publicación sin borrarla.
 Silencia a un amigo, elige tus notificaciones por tipo o ponlas en pausa.
@@ -73,6 +86,9 @@ Reiz llega a tu pantalla de inicio.
 
 Cuatro widgets: tu llama, tu semana día a día, quién de tu círculo publicó hoy y tu próxima cita.
 Mantén presionada la pantalla de inicio, toca « + » y busca Reiz.
+Nueva pestaña Círculo: la clasificación de la semana por ritmo de sesiones, el podio, tu lugar y quién todavía no publica.
+Dale un empujón a un amigo con tu propia frase, le llega como notificación.
+Los perfiles de tus amigos se abren al instante.
 Comparte el perfil de un amigo con su tarjeta y su código QR.
 Archiva una publicación sin borrarla.
 Silencia a un amigo, elige tus notificaciones por tipo o ponlas en pausa.
@@ -84,6 +100,9 @@ Reiz מגיעה למסך הבית שלכם.
 
 ארבעה ווידג'טים: הלהבה שלכם, השבוע שלכם יום אחרי יום, מי מהמעגל שלכם פרסם היום, והאימון הבא שלכם.
 לחצו לחיצה ארוכה על מסך הבית, הקישו על « + » וחפשו את Reiz.
+לשונית חדשה, המעגל: הדירוג השבועי לפי קצב האימונים, הפודיום, המקום שלכם, ומי עוד לא פרסם.
+דרבנו חבר עם משפט משלכם, והוא יקבל אותו בהתראה.
+הפרופילים של החברים שלכם נפתחים מיד.
 שתפו את הפרופיל של חבר עם הכרטיס וקוד ה-QR שלו.
 העבירו פוסט לארכיון בלי למחוק אותו.
 השתיקו חבר, בחרו התראות לפי סוג או השהו אותן.
