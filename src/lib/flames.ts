@@ -4,6 +4,7 @@ import { cacheGet, cacheSet } from './cache';
 import { loadCircleRhythm } from './rhythm';
 import { FEATURES } from './features';
 import { loadFlameCounts, resetFlameCounts } from './flameCount';
+import { syncCircleWidget } from './circleWidget';
 
 // La flamme (12/11/2026, demande de Yllan : « une flamme rouge à côté de la photo de profil, dès que l'on valide une
 // semaine, comme sur Insta, et que ça se voie partout »). Elle remplace la série affichée en haut à droite du fil.
@@ -45,6 +46,8 @@ export function useFlame(userId?: string | null): boolean {
 
 /** Charge les flammes : d'abord celles gardées sur le téléphone (affichage immédiat), puis le calcul à jour. */
 export async function loadFlames(force = false): Promise<void> {
+  // Le widget « Ton cercle » se met à jour aux mêmes moments (sans attendre : la flamme n'en dépend pas).
+  syncCircleWidget(force).catch(() => {});
   // La flamme qui compte (phase 56) : chargée en même temps, aux mêmes moments (ouverture, retour au fil, après un post).
   if (FEATURES.flameCount) {
     // L'ancienne flamme rouge n'est plus montrée (FlameBadge) : on ne relit plus 30 jours de séances des amis pour rien.

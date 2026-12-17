@@ -6,6 +6,7 @@ import { supabase } from './supabase';
 import { AUTO_DETECTION } from '../constants';
 import { FEATURES } from './features';
 import { t, tl, lang } from '../i18n';
+import { setWidgetData } from '../../modules/reiz-widget';
 
 // Le rendez-vous (11/12/2026, phase 55). Le serveur apprend l'heure et les jours de chacun (notify-moment) et l'écrit
 // dans rdv_profile une fois par jour. L'app ne fait que le montrer, poser la petite question « le matin, le midi, le
@@ -34,7 +35,10 @@ export async function loadRdv(): Promise<RdvState> {
     if (!uid) return { ready: false, profile: null };
     const { data, error } = await supabase.from('rdv_profile').select('minutes, sure, days, slot').eq('user_id', uid).maybeSingle();
     if (error) return { ready: false, profile: null }; // phase 55 pas encore appliquée
-    return { ready: true, profile: (data as RdvProfile | null) ?? null };
+    const profile = (data as RdvProfile | null) ?? null;
+    // Le widget « Ton rendez-vous » (17/12/2026) : l'heure et les jours appris (rien tant que c'est en apprentissage).
+    setWidgetData('rdv', profile?.minutes != null && profile.sure !== null ? { minutes: profile.minutes, days: profile.days ?? [] } : null);
+    return { ready: true, profile };
   } catch {
     return { ready: false, profile: null };
   }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { currentUser, supabase } from './supabase';
 import { cacheGet, cacheSet } from './cache';
+import { clearWidgetFlame, setWidgetFlame } from '../../modules/reiz-widget';
 
 // La flamme qui compte (12/12/2026). Demande de Yllan : « la flamme doit changer et on doit avoir un chiffre qui
 // augmente quand on continue de poster, comme sur Snapchat », avec six flammes, de gauche à droite :
@@ -41,7 +42,7 @@ let loadedFor: string | null = null;
 let loadedAt = 0;
 const emit = () => { listeners.forEach(l => l()); };
 
-export function resetFlameCounts() { counts.clear(); loadedFor = null; loadedAt = 0; emit(); }
+export function resetFlameCounts() { counts.clear(); loadedFor = null; loadedAt = 0; emit(); clearWidgetFlame(); }
 
 /** Charge les flammes : d'abord celles gardées sur le téléphone, puis le calcul du serveur (5 minutes de cache). */
 export async function loadFlameCounts(force = false): Promise<void> {
@@ -64,6 +65,7 @@ export async function loadFlameCounts(force = false): Promise<void> {
   data.forEach((r: any) => { if (r?.user_id && r.flame > 0) counts.set(r.user_id, r.flame); });
   cacheSet(`flameCounts.${user.id}`, [...counts.entries()]);
   emit();
+  syncWidget(data.find((r: any) => r?.user_id === user.id));
 }
 
 /** Séances d'affilée de cette personne (0 : pas de flamme). Se met à jour tout seul. */
@@ -76,4 +78,15 @@ export function useFlameCount(userId?: string | null): number {
     return () => { listeners.delete(sync); };
   }, [userId]);
   return n;
+}
+
+// Le widget de la flamme (17/12/2026, modules/reiz-widget) : le chiffre et le jour de la dernière séance. Le widget
+// en déduit seul les jours suivants (« Encore 3 jours pour poster », « S'éteint ce soir », éteinte), même appli fermée.
+function syncWidget(row: any) {
+  const since = Number(row?.days_since);
+  if (!row || !Number.isFinite(since)) { setWidgetFlame(0, ''); return; }
+  const d = new Date();
+  d.setDate(d.getDate() - since);
+  const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  setWidgetFlame(Math.max(0, Number(row.flame) || 0), day);
 }

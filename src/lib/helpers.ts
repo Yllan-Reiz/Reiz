@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { t, formatNumber, type TKey } from '../i18n';
-import { weekState, WEEKLY_COLUMNS, type WeeklyGoal, type WeekState } from './weekly';
+import { weekState, mondayOf, WEEKLY_COLUMNS, type WeeklyGoal, type WeekState } from './weekly';
+import { localDay, setWidgetData } from '../../modules/reiz-widget';
 
 // Traduit les erreurs techniques (Supabase, réseau) en messages lisibles, dans la langue de l'app.
 export function frError(error: { message?: string } | null | undefined): string {
@@ -93,8 +94,15 @@ export function loadMyWeekData(userId: string): Promise<MyWeekData> {
 
 export async function loadWeekState(userId: string): Promise<WeekState> {
   const { dates, goals, ok } = await loadMyWeekData(userId);
+  const state = weekState(dates, goals);
+  // Le widget « Ta semaine » (17/12/2026) : les jours postés depuis lundi, le rythme et les semaines d'affilée.
+  if (ok) {
+    const monday = mondayOf();
+    const days = [...new Set(dates.filter(d => new Date(d) >= monday).map(d => localDay(new Date(d))))];
+    setWidgetData('semaine', { monday: localDay(monday), days, quota: state.quota, weeks: state.weeks });
+  }
   // Lecture ratée : la date de la dernière séance reste inconnue (le fil ne se floute pas dans le doute).
-  return { ...weekState(dates, goals), ...(ok ? { lastPostAt: dates[0] ?? null } : {}) };
+  return { ...state, ...(ok ? { lastPostAt: dates[0] ?? null } : {}) };
 }
 
 /** Semaines réussies d'affilée. */

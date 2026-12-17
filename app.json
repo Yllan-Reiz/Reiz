@@ -2,7 +2,7 @@
   "expo": {
     "name": "Reiz",
     "slug": "reiz",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -93,7 +93,8 @@
         {
           "enablePushNotifications": true
         }
-      ]
+      ],
+      "./plugins/withFlammeWidget"
     ],
     "extra": {
       "eas": {
