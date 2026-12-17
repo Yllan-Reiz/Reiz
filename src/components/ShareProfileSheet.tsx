@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { View, Text, Modal, TouchableOpacity, Animated, Share, StyleSheet, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, Modal, TouchableOpacity, Animated, Share, StyleSheet, Platform, Linking, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { GlassSurface, ANDROID_BLUR_METHOD } from './GlassSurface';
-import { InviteCard, shareInviteCard, clipboard, CARD_LOOK } from './InviteCard';
+import { InviteCard, shareInviteCard, shareProfileCard, clipboard, CARD_LOOK } from './InviteCard';
 import { TiltCard } from './TiltCard';
 import { CachedImage } from './CachedImage';
 import { APP_STORE_URL } from '../constants';
 import { currentUser } from '../lib/supabase';
-import { currentInviteLink, myInviteLink, shareInvite, type InviteChannel } from '../lib/invites';
+import { currentInviteLink, myInviteLink, shareInvite, profileLink, type InviteChannel } from '../lib/invites';
+import { track } from '../lib/track';
 import { F } from '../styles';
 import { t } from '../i18n';
 
@@ -27,12 +28,14 @@ const CARD_TILT = Platform.OS !== 'android';
 export const inviteMessage = (username?: string | null) =>
   `${t('shareSheet.message')}${username ? `\n${t('shareSheet.addMe', { username })}` : ''}\n${currentInviteLink() ?? APP_STORE_URL}`;
 
-export function ShareProfileSheet({ visible, onClose, name, username, avatar }: {
+export function ShareProfileSheet({ visible, onClose, name, username, avatar, other }: {
   visible: boolean;
   onClose: () => void;
   name: string;
   username: string | null;
   avatar: string | null;
+  /** Le profil de quelqu'un d'autre (un ami, un ambassadeur, 17/12/2026) : sa carte, avec le QR code de son profil. */
+  other?: { ambassador: boolean };
 }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -49,7 +52,7 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
     return { link: l ?? APP_STORE_URL, personal: !!l };
   });
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || other) return;
     let alive = true;
     currentUser().then(async u => {
       if (!u || !alive) return;
@@ -58,9 +61,19 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
       if (alive) setMine(l);
     }).catch(() => {});
     return () => { alive = false; };
-  }, [visible]);
+  }, [visible, other]);
   // Lien personnel : le même message qu'à l'accueil. Sinon l'ancien, qui donne le @pseudo à ajouter.
-  const message = mine.personal ? t('invite.linkText', { link: mine.link }) : inviteMessage(username);
+  const first = name.trim().split(' ')[0] || name;
+  const otherLink = other && username ? profileLink(username) : null;
+  const message = otherLink
+    ? t('friendProfile.shareText', { name: first, link: otherLink })
+    : mine.personal ? t('invite.linkText', { link: mine.link }) : inviteMessage(username);
+  const cardTexts = otherLink ? {
+    badge: other?.ambassador ? t('profileCard.badgeAmbassador') : t('profileCard.badge'),
+    kicker: t('profileCard.kicker'),
+    scan: t('profileCard.scan'),
+    tagline: t('profileCard.tagline'),
+  } : undefined;
 
   useEffect(() => { if (!visible) { setCopied(false); toast.setValue(0); } }, [visible, toast]);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -76,11 +89,21 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
   const copy = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     const c = clipboard();
-    if (c) { await c.setStringAsync(message).catch(() => {}); showCopied(); return; }
+    if (otherLink) track('profile_share', { copy: true, card: true, ambassador: !!other?.ambassador }, 'profile');
+    if (c) { await c.setStringAsync(otherLink ?? message).catch(() => {}); showCopied(otherLink ? t('friendProfile.linkCopied') : undefined); return; }
     Share.share({ message }).catch(() => {}); // build sans le module : la feuille de partage propose « Copier »
   };
   const send = (channel: InviteChannel) => {
     Haptics.selectionAsync().catch(() => {});
+    if (otherLink) {
+      // Profil de quelqu'un d'autre : son lien de profil, pas mon invitation.
+      track('profile_share', { channel, card: true, ambassador: !!other?.ambassador }, 'profile');
+      const url = channel === 'whatsapp' ? `whatsapp://send?text=${encodeURIComponent(message)}`
+        : channel === 'sms' ? `sms:${Platform.OS === 'ios' ? '&' : '?'}body=${encodeURIComponent(message)}` : null;
+      if (url) Linking.openURL(url).catch(() => Share.share({ message }).catch(() => {}));
+      else Share.share({ message }).catch(() => {});
+      return;
+    }
     if (uid) shareInvite(uid, channel, 'friends').catch(() => {});
     else Share.share({ message }).catch(() => {});
   };
@@ -88,6 +111,11 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
   // Le lien personnel est copié en même temps, pour le coller en sticker « Lien » sur la story.
   const shareInstagram = () => {
     Haptics.selectionAsync().catch(() => {});
+    if (otherLink) {
+      track('profile_share', { channel: 'instagram', card: true, ambassador: !!other?.ambassador }, 'profile');
+      shareProfileCard(cardRef, otherLink, message, () => showCopied(t('shareSheet.linkCopied'))).catch(() => {});
+      return;
+    }
     if (uid) shareInviteCard(cardRef, uid, 'friends', () => showCopied(t('shareSheet.linkCopied'))).catch(() => {});
     else Share.share({ message }).catch(() => {});
   };
@@ -119,10 +147,10 @@ export function ShareProfileSheet({ visible, onClose, name, username, avatar }: 
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
           {CARD_TILT && CARD_LOOK === 'reiz' ? (
             <TiltCard radius={32}>
-              <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={mine.link} personal={mine.personal} />
+              <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={otherLink ?? mine.link} personal={mine.personal} texts={cardTexts} />
             </TiltCard>
           ) : (
-            <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={mine.link} personal={mine.personal} />
+            <InviteCard ref={cardRef} width={cardW} name={name} username={username} avatar={avatar} link={otherLink ?? mine.link} personal={mine.personal} texts={cardTexts} />
           )}
 
           <Animated.View pointerEvents="none" style={{ marginTop: 22, opacity: toast, transform: [{ scale: toast.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>

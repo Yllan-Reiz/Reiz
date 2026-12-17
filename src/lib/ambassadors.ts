@@ -187,6 +187,7 @@ export async function loadAmbassadorCards(userIds: string[]): Promise<Record<str
         .select('id, user_id, created_at, photo_url, blurhash, progress_value, objectives(title, unit, target_value, current_value)')
         .eq('user_id', id)
         .not('photo_url', 'is', null)
+        .is('archived_at', null)
         .order('created_at', { ascending: false })
         .limit(1),
       calculateStreak(id).catch(() => 0),

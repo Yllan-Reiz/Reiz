@@ -435,6 +435,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       .from('updates')
       .select(POST_SELECT)
       .in('user_id', feedIds)
+      .is('archived_at', null) // phase 61 : mes posts archivés quittent mon fil aussi (ceux des autres, la base les cache)
       .gte('created_at', since)
       .order('created_at', { ascending: false })
       .range(offset, offset + PAGE_SIZE - 1);

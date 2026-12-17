@@ -79,6 +79,7 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
   // Tous tes posts : badges, épinglés et grille d'historique.
   const [posts, setPosts] = useState<Update[]>([]);
   const [viewing, setViewing] = useState<{ u: Update; meta: FeedMeta } | null>(null);
+  const [showArchive, setShowArchive] = useState(false);
   // Fenêtre « Amis » (liste cliquable) ou « Cercle proche » (étoiles).
   const [peopleMode, setPeopleMode] = useState<'friends' | 'close' | null>(null);
   // Maquette de la flamme qui compte (12/12, FEATURES.flameCount).
@@ -352,6 +353,10 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
   const ongoing = objectives.filter(o => !isCompleted(o));
   const achieved = objectives.filter(isCompleted);
   const badges = computeBadges(posts, objectives);
+  // Archives (phase 61) : hors du compteur et de l'historique, mais gardées pour les badges et le calendrier
+  // (la séance a bien eu lieu). Repliées en bas du profil, visibles par toi seul.
+  const shownPosts = posts.filter(p => !p.archived_at);
+  const archivedPosts = posts.filter(p => !!p.archived_at);
   const memberSince = profile?.created_at ? formatDate(profile.created_at, { month: 'long', year: 'numeric' }) : '';
   const topBtn = insets.top + 58;
   // Position de défilement : pilote le fondu photo nette -> photo floutée derrière la page.
@@ -409,7 +414,7 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
               FEATURES.flameCount
                 ? { value: String(flameN), label: t('flame.stat'), icon: flameN > 0 ? <FlameMark tier={flameTier(flameN)} size={26} /> : undefined, onPress: () => setFlameOpen(true) }
                 : { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
-              { value: String(posts.length), label: t('profile.posts') },
+              { value: String(shownPosts.length), label: t('profile.posts') },
               { value: String(friendCount), label: tp('profile.friends', friendCount), onPress: () => setPeopleMode('friends') },
             ]} />
             {flameOpen && <FlameSheet visible userId={userId} own onClose={() => setFlameOpen(false)} />}
@@ -479,9 +484,32 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
             )}
           </View>
 
-          <SectionHeader title={t('profile.history')} count={posts.length} style={{ paddingHorizontal: GUTTER, marginTop: 26 }} />
+          <SectionHeader title={t('profile.history')} count={shownPosts.length} style={{ paddingHorizontal: GUTTER, marginTop: 26 }} />
           <MonthCalendar userId={userId} posts={posts} onOpen={openPost} />
-          <HistoryCarousel posts={posts} onOpen={openPost} emptyText={t('profile.historyEmpty')} />
+          <HistoryCarousel posts={shownPosts} onOpen={openPost} emptyText={t('profile.historyEmpty')} />
+
+          {archivedPosts.length > 0 && (
+            <View style={{ marginTop: showArchive ? 10 : 0 }}>
+              <TouchableOpacity
+                onPress={() => setShowArchive(v => !v)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)' }}
+              >
+                <Ionicons name="archive-outline" size={16} color="#fff" />
+                <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.semibold }}>
+                  {showArchive ? t('archive.hide') : t('archive.show', { n: archivedPosts.length })}
+                </Text>
+              </TouchableOpacity>
+              {showArchive && (
+                <>
+                  <SectionHeader title={t('archive.section')} count={archivedPosts.length} style={{ paddingHorizontal: GUTTER, marginTop: 22 }} />
+                  <Text style={{ color: '#8a8a8a', fontSize: 13, paddingHorizontal: GUTTER, marginTop: -4 }}>{t('archive.hint')}</Text>
+                  <HistoryCarousel posts={archivedPosts} onOpen={openPost} emptyText="" />
+                </>
+              )}
+            </View>
+          )}
 
           {deleting && <ActivityIndicator color="#ff3b30" size="small" style={{ marginTop: 16 }} />}
           {/* Sans cette réserve, le bas de la page finit sous la barre de nav. */}

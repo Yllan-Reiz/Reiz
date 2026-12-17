@@ -266,6 +266,23 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
     ]);
   };
 
+  // Archiver (phase 61, 17/12/2026, comme Instagram) : le post n'est plus visible que par moi, sans rien perdre.
+  // Il quitte le fil et mon profil (onDeleted), et se retrouve en bas de mon profil, dans Archives.
+  // Il compte toujours pour la flamme et les défis. L'épingle tombe : un post caché ne reste pas en vitrine.
+  const archived = !!u.archived_at;
+  const toggleArchive = async () => {
+    const on = !archived;
+    const { error } = await supabase.from('updates')
+      .update(on ? { archived_at: new Date().toISOString(), pinned_at: null } : { archived_at: null })
+      .eq('id', u.id);
+    if (error) { Alert.alert(t('common.error'), t('archive.failed')); return; }
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    track('post_archive', { on }, 'feed');
+    if (on) Alert.alert(t('archive.archivedTitle'), t('archive.archivedText'));
+    else Alert.alert(t('archive.restoredTitle'));
+    onDeleted?.();
+  };
+
   const reportPost = () => {
     const send = async (reason: string) => {
       if (!currentUserId) return;
@@ -369,7 +386,9 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
       choose(t('feed.yourPost'), undefined, [
         ...(Date.now() - new Date(u.created_at).getTime() < EDIT_CAPTION_MS ? [{ text: t('feed.editCaption'), onPress: () => setEditingCaption(caption || '') }] : []),
         { text: t('feed.shareStory'), onPress: shareStory },
-        ...(FEATURES.pinPosts ? [{ text: pinned ? t('feed.unpin') : t('feed.pin'), onPress: pinPost }] : []),
+        ...(FEATURES.pinPosts && !archived ? [{ text: pinned ? t('feed.unpin') : t('feed.pin'), onPress: pinPost }] : []),
+        // La colonne existe (base passée en phase 61) : sinon le post n'a pas ce champ et l'option reste cachée.
+        ...(u.archived_at !== undefined ? [{ text: archived ? t('archive.unarchive') : t('archive.archive'), onPress: toggleArchive }] : []),
         { text: t('feed.deletePost'), style: 'destructive', onPress: deletePost },
         { text: t('common.cancel'), style: 'cancel' },
       ]);

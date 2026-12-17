@@ -38,9 +38,11 @@ type CardProps = {
   avatar?: string | null;
   link: string;
   personal: boolean;
+  /** Carte du profil de quelqu'un d'autre (un ami, un ambassadeur, 17/12/2026) : textes à la place de l'invitation. */
+  texts?: { badge: string; kicker: string; scan: string; tagline: string };
 };
 
-const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, username, avatar, link, personal }, ref) {
+const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, username, avatar, link, personal, texts }, ref) {
   const first = name.trim().split(' ')[0] || t('shareSheet.me');
   const height = Math.round(width * 1.34);
   const pad = Math.round(width * 0.06);
@@ -66,12 +68,12 @@ const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, us
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: pad }}>
         <Image source={require('../../assets/ecriture-reiz-blanc-trim.png')} style={{ width: 66, height: 66 * 318 / 900 }} resizeMode="contain" />
         <View style={{ height: 30, paddingHorizontal: 13, borderRadius: 15, backgroundColor: 'rgba(38,38,40,0.6)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', justifyContent: 'center' }}>
-          <Text style={{ color: '#fff', fontSize: 13, fontFamily: F.semibold }}>{t('shareSheet.cardBadge')}</Text>
+          <Text style={{ color: '#fff', fontSize: 13, fontFamily: F.semibold }}>{texts?.badge ?? t('shareSheet.cardBadge')}</Text>
         </View>
       </View>
 
       <View style={{ position: 'absolute', left: pad, right: pad, bottom: pad }}>
-        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1}>{t('shareSheet.cardKicker')}</Text>
+        <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1}>{texts?.kicker ?? t('shareSheet.cardKicker')}</Text>
         <Text
           style={{ color: '#fff', fontSize: nameSize, lineHeight: Math.round(nameSize * 1.04), fontFamily: F.black, letterSpacing: -0.04 * nameSize, marginTop: 2 }}
           numberOfLines={1}
@@ -83,10 +85,10 @@ const ReizCard = forwardRef<View, CardProps>(function ReizCard({ width, name, us
             <QrCode value={link} size={qr} look="square" logo={require('../../assets/ecriture-reiz-blanc.png')} />
           </View>
           <View style={{ flex: 1, paddingBottom: 2 }}>
-            {personal ? (
+            {personal || texts ? (
               <>
-                <Text style={{ color: '#fff', fontSize: 18, lineHeight: 19, fontFamily: F.black, letterSpacing: -0.7 }}>{t('shareSheet.cardScan')}</Text>
-                <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.regular, marginTop: 8 }}>{t('shareSheet.cardTagline')}</Text>
+                <Text style={{ color: '#fff', fontSize: 18, lineHeight: 19, fontFamily: F.black, letterSpacing: -0.7 }}>{texts?.scan ?? t('shareSheet.cardScan')}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, fontFamily: F.regular, marginTop: 8 }}>{texts?.tagline ?? t('shareSheet.cardTagline')}</Text>
               </>
             ) : (
               <Text style={{ color: 'rgba(255,255,255,0.75)', fontSize: 14, lineHeight: 19, fontFamily: F.semibold }}>
@@ -113,6 +115,7 @@ const BeRealCard = forwardRef<View, {
   link: string;
   /** Le lien est personnel : « Scanne pour rejoindre Léa ». Sinon l'ancienne phrase (télécharger puis ajouter). */
   personal: boolean;
+  texts?: CardProps['texts'];
 }>(function BeRealCard({ width, name, username, avatar, link, personal }, ref) {
   const first = name.trim().split(' ')[0] || t('shareSheet.me');
   return (
@@ -159,5 +162,21 @@ export async function shareInviteCard(card: React.RefObject<View | null>, userId
       sent();
       return true;
     } catch { return false; }
+  }
+}
+
+/**
+ * Carte du profil de quelqu'un d'autre (17/12/2026) : la carte devient une image à poster, et le lien du profil est
+ * copié pour le sticker « Lien ». Sans image possible, le message et le lien par la feuille de partage.
+ */
+export async function shareProfileCard(card: React.RefObject<View | null>, link: string, message: string, onCopied?: () => void): Promise<boolean> {
+  const c = clipboard();
+  if (c) { try { await c.setStringAsync(link); onCopied?.(); } catch {} }
+  try {
+    const uri = await captureRef(card, { format: 'png', quality: 1, result: 'tmpfile' });
+    await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: t('shareSheet.shareInstagram') });
+    return true;
+  } catch {
+    try { const r = await Share.share({ message }); return r.action !== Share.dismissedAction; } catch { return false; }
   }
 }

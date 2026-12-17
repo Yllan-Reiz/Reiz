@@ -9,6 +9,7 @@ import { Update, Objective, FeedMeta } from '../lib/types';
 import { JourneyModal } from '../components/JourneyModal';
 import { ProfileHero, ProfileBackdrop, GlassIconButton, StatBubble, AboutBubble, BadgesSection, GoalCards, HistoryCarousel, AchievedList, SectionHeader, DuoBubble, computeBadges, isCompleted } from '../components/ProfileSections';
 import { PostViewer } from '../components/PostViewer';
+import { ShareProfileSheet } from '../components/ShareProfileSheet';
 import { ProfileTags } from '../components/ProfileTags';
 import { SportBadge } from '../components/SportBadge';
 import { PeopleListModal } from '../components/PeopleListModal';
@@ -217,10 +218,12 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
 
   // Partager ce profil (16/12/2026, comme Instagram ou Snapchat) : un ami, un ambassadeur, à quelqu'un qui devrait
   // le suivre. Le lien au @pseudo : sans Reiz, la page propose l'app ; avec, l'app ouvre ce profil.
+  // 17/12/2026 : sa carte (photo, prénom, QR code de son profil) à poster en story, comme la carte d'invitation.
+  const [shareOpen, setShareOpen] = useState(false);
   const shareProfile = () => {
     if (!profile?.username) return;
     track('profile_share', { ambassador, friend: relation.kind === 'friends' }, 'profile');
-    Share.share({ message: t('friendProfile.shareText', { name: firstName, link: profileLink(profile.username) }) }).catch(() => {});
+    setShareOpen(true);
   };
   const copyProfileLink = async () => {
     if (!profile?.username) return;
@@ -386,6 +389,9 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
         onOpenProfile={(id) => { setShowFriends(false); onOpenProfile?.(id); }}
       />
       <Modal visible={!!viewing} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => setViewing(null)}>
+        {!!profile?.username && (
+          <ShareProfileSheet visible={shareOpen} onClose={() => setShareOpen(false)} name={profile.full_name || profile.username} username={profile.username} avatar={avatarUrl} other={{ ambassador: !!ambassador }} />
+        )}
         {viewing && <PostViewer post={viewing} currentUserId={currentUserId} onClose={() => setViewing(null)} onOpenProfile={(id) => { if (id === userId) return; setViewing(null); onOpenProfile?.(id); }} />}
       </Modal>
     </View>
