@@ -105,7 +105,8 @@ function AppInner() {
   // Sur l'écran du prénom, seulement dans les 20 premières secondes : après, il est en train d'écrire.
   const startedAt = useRef(Date.now());
   useEffect(() => {
-    if (!isUpdatePending || checkingAuth) return;
+    // Connexion Apple, Google ou e-mail en cours : la mise à jour attend (elle se fera au retour dans le fil).
+    if (!isUpdatePending || checkingAuth || authBusy()) return;
     if ((screen === 'splash' && !authBusy()) || (screen === 'onboarding' && Date.now() - startedAt.current < 20 * 1000)) {
       Updates.reloadAsync().catch(() => {});
     }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { holdAuth } from '../lib/authBusy';
 import { View, Pressable, Alert, Platform, ActivityIndicator } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { signInWithApple, isAppleAvailable } from '../lib/appleAuth';
@@ -25,7 +26,8 @@ export function SocialAuthButtons({ mode = 'continue' }: { mode?: AuthMode }) {
 
   const go = async () => {
     setBusy(true);
-    const err = await signInWithApple();
+    const release = holdAuth(); // pas de redémarrage pour une mise à jour pendant la connexion
+    const err = await signInWithApple().finally(release);
     setBusy(false);
     if (err) Alert.alert(t('common.error'), err);
   };

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { holdAuth } from '../lib/authBusy';
 import { Text, TouchableOpacity, Alert, ActivityIndicator, Image, View } from 'react-native';
 import { signInWithGoogle } from '../lib/googleAuth';
 import { F } from '../styles';
@@ -22,7 +23,8 @@ export function GoogleButton({ mode = 'continue' }: { mode?: AuthMode }) {
   const [busy, setBusy] = useState(false);
   const go = async () => {
     setBusy(true);
-    const err = await signInWithGoogle();
+    const release = holdAuth(); // pas de redémarrage pour une mise à jour pendant la connexion
+    const err = await signInWithGoogle().finally(release);
     setBusy(false);
     if (err) Alert.alert(t('common.error'), err);
   };

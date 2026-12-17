@@ -492,13 +492,15 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     // 4. La suite : réactions, commentaires, noms des duos, visages des réactions.
     const ids = visible.map(u => u.id);
     if (ids.length === 0) { if (offset === 0) cacheSet(`feed.${uid}`, { updates: [], meta: {} }); return; }
+    // L'heure de la lecture : une réaction posée après ne sera pas effacée par cette photo un peu ancienne.
+    const fetchedAt = Date.now();
     const [rRes, cRes] = await Promise.all([
       supabase.from('reactions').select('update_id, type, user_id, created_at').in('update_id', ids),
       supabase.from('comments').select('update_id').in('update_id', ids),
       attachDuoNames(visible),
     ]);
     const meta: Record<string, FeedMeta> = {};
-    ids.forEach(id => { meta[id] = emptyMeta(); });
+    ids.forEach(id => { meta[id] = { ...emptyMeta(), fetchedAt }; });
     (rRes.data || []).forEach((r: any) => {
       const m = meta[r.update_id]; if (!m) return;
       m.reactions[r.type] = (m.reactions[r.type] || 0) + 1;

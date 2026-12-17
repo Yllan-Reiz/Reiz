@@ -20,4 +20,4 @@ export type SentRequest = PendingRequest & { created_at: string };
 // pour éviter une requête par carte.
 // Qui a réagi avec quoi, pour la pile de visages sur la photo (façon BeReal).
 export type Reactor = { user_id: string; emoji: string; name: string; avatar_url?: string | null };
-export type FeedMeta = { reactions: Record<string, number>; mine: string[]; commentCount: number; reactors?: Reactor[] };
+export type FeedMeta = { reactions: Record<string, number>; mine: string[]; commentCount: number; reactors?: Reactor[]; fetchedAt?: number };

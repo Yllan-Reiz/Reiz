@@ -127,7 +127,9 @@ export function QuickStartModal({ visible, preview, onClose }: { visible: boolea
       ]);
       if (!alive) return;
       // « Athlète » = nom de secours d'un compte Apple ou Google sans prénom (ensureProfile) : on le demande ici.
-      const full = (row.data as { full_name?: string } | null)?.full_name || '';
+      // Inscription par e-mail sur un réseau lent : le profil peut ne pas être encore écrit. Le prénom tapé à
+      // l'inscription est aussi gardé avec le compte : on le prend, au lieu de le redemander.
+      const full = (row.data as { full_name?: string } | null)?.full_name || String(user.user_metadata?.full_name ?? '').trim() || '';
       const noName = !full || full === 'Athlète' || full === t('common.athlete');
       const list: StepId[] = [];
       if (noName && !preview) list.push('name');

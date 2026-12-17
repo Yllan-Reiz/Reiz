@@ -199,17 +199,21 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
   const [editingQuick, setEditingQuick] = useState(false);
   const [showReactors, setShowReactors] = useState(false);
 
-  // Resynchronise quand le feed est rafraîchi (pull-to-refresh)
+  // Resynchronise quand le feed est rafraîchi (pull-to-refresh). Une réaction posée pendant que le fil se relisait
+  // n'est pas effacée par la lecture, partie avant elle (sinon elle disparaissait de l'écran jusqu'au rafraîchissement).
+  const lastToggle = useRef(0);
   useEffect(() => {
     if (!meta) return;
+    setCommentCount(meta.commentCount);
+    if ((meta.fetchedAt ?? Infinity) < lastToggle.current) return;
     setReactions(meta.reactions);
     setMyReactions(meta.mine);
-    setCommentCount(meta.commentCount);
     setReactors(meta.reactors || []);
   }, [meta]);
 
   const toggleReaction = async (emoji: string) => {
     if (!currentUserId) return;
+    lastToggle.current = Date.now();
     const isActive = myReactions.includes(emoji);
     // Snapshot pour rollback si la requête échoue
     const prevMy = myReactions;

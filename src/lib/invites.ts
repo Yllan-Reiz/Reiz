@@ -112,7 +112,15 @@ export async function captureInviteFromUrl(url: string | null | undefined, curre
  * Après connexion ou inscription : honore l'invitation gardée s'il y en a une. Sinon, pour un compte tout neuf,
  * cherche une seule fois si un lien a été ouvert juste avant l'installation (lien différé).
  */
-export async function consumePendingInvite(currentUserId: string, createdAt?: string | null): Promise<InviteOutcome> {
+// Un seul passage à la fois (l'inscription, l'entrée dans l'app et l'accueil peuvent appeler en même temps) :
+// sinon « Rejoindre ce groupe ? » pouvait s'afficher deux fois.
+let consuming: Promise<InviteOutcome> | null = null;
+export function consumePendingInvite(currentUserId: string, createdAt?: string | null): Promise<InviteOutcome> {
+  if (!consuming) consuming = consumeOnce(currentUserId, createdAt).finally(() => { consuming = null; });
+  return consuming;
+}
+
+async function consumeOnce(currentUserId: string, createdAt?: string | null): Promise<InviteOutcome> {
   let code: string | null = null;
   let ref: string | null = null;
   try { [code, ref] = await Promise.all([AsyncStorage.getItem(PENDING_CODE), AsyncStorage.getItem(PENDING_KEY)]); } catch {}

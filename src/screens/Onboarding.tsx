@@ -5,6 +5,8 @@ import { frError } from '../lib/helpers';
 import { CGU_URL, PRIVACY_URL, QUICK_START } from '../constants';
 import { Ionicons } from '@expo/vector-icons';
 import { setPendingName } from '../lib/googleAuth';
+import { holdAuth } from '../lib/authBusy';
+import { consumePendingInvite } from '../lib/invites';
 import { trackAnon } from '../lib/track';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SocialAuthButtons } from '../components/SocialAuthButtons';
@@ -40,6 +42,8 @@ export function Onboarding({ onNext, onBack }: { onNext: () => void; onBack?: ()
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
+  // Inscription ou connexion en cours : pas de redémarrage pour une mise à jour (voir lib/authBusy.ts).
+  useEffect(() => { if (!loading && !loginLoading) return; return holdAuth(); }, [loading, loginLoading]);
 
   const next = () => setStep(st => st + 1);
 
@@ -82,6 +86,9 @@ export function Onboarding({ onNext, onBack }: { onNext: () => void; onBack?: ()
       Alert.alert(t('common.error'), t('auth.profileNotCreated'));
       return;
     }
+    // Le profil existe enfin : le lien d'ami ou de groupe reçu avant l'inscription est pris en compte maintenant.
+    // Avant, l'entrée dans l'app le cherchait trop tôt (profil pas encore écrit) et il attendait l'ouverture suivante.
+    if (data.session) consumePendingInvite(data.user.id, data.user.created_at).catch(() => {});
 
     setLoading(false);
 
