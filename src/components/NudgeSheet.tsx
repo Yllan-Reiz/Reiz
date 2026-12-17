@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CachedImage } from './CachedImage';
+import { GlassSurface } from './GlassSurface';
 import { sendNudge } from './CircleRhythmCard';
 import { F, s } from '../styles';
 import { t } from '../i18n';
@@ -41,10 +42,16 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
   };
 
   return (
-    <Modal visible={!!target} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    // Verre liquide, comme la feuille des commentaires (demande de Yllan, 17/12/2026) : on voit le cercle flouté dessous.
+    <Modal visible={!!target} transparent animationType="slide" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={{ flex: 1, backgroundColor: 'rgba(10,10,10,0.7)', justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel={t('common.cancel')}>
-          <Pressable onPress={() => {}} style={{ backgroundColor: '#161616', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 20, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 4, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+        <Pressable style={{ flex: 1, justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel={t('common.cancel')}>
+          <Pressable onPress={() => {}} style={{ paddingTop: 8, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 4 }}>
+            {/* Déborde en bas : seuls les coins du haut sont arrondis. */}
+            <GlassSurface radius={30} intensity={60} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: -60 }}>
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,10,0.2)' }]} />
+            </GlassSurface>
+            <View style={{ alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.3)', marginBottom: 14 }} />
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               {target?.avatar_url
                 ? <CachedImage uri={target.avatar_url} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#222' }} />
@@ -68,7 +75,7 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
                     activeOpacity={0.8}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: on }}
-                    style={{ minHeight: 48, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.07)' }}
+                    style={{ minHeight: 48, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: on ? '#fff' : 'rgba(255,255,255,0.1)' }}
                   >
                     <Text style={{ flex: 1, color: on ? '#000' : '#fff', fontSize: 15, lineHeight: 20, fontFamily: F.bold }} maxFontSizeMultiplier={1.2}>{l}</Text>
                     {on && <Ionicons name="checkmark" size={18} color="#000" />}
@@ -83,7 +90,7 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
                 maxLength={MAX}
                 returnKeyType="send"
                 onSubmitEditing={send}
-                style={{ minHeight: 48, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 15, fontFamily: F.semibold, backgroundColor: 'rgba(255,255,255,0.07)', borderWidth: 1, borderColor: own.trim() ? '#fff' : 'transparent' }}
+                style={{ minHeight: 48, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 15, fontFamily: F.semibold, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: own.trim() ? '#fff' : 'transparent' }}
                 maxFontSizeMultiplier={1.2}
               />
             </View>

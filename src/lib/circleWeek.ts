@@ -28,6 +28,9 @@ export type WeekRow = {
   validatedDay: number | null;
   /** Place d'arrivée parmi ceux qui ont validé (1 = premier). null : encore en course. */
   rank: number | null;
+  /** Place au classement de l'onglet Cercle (17/12/2026) : au taux de séances (faites / prévues), pas à l'ordre
+   *  d'arrivée. Celui qui poste tous les jours passe devant celui qui a validé lundi puis plus rien. null : aucune séance. */
+  place: number | null;
   /** Jours depuis sa dernière séance. null pour moi. */
   daysAgo: number | null;
   /** L'app propose de le relancer (mêmes règles que la carte « Ton cercle cette semaine »), tant qu'il n'a pas validé. */
@@ -64,7 +67,7 @@ export async function loadCircleWeek(userId: string, force = false): Promise<Cir
 
   const rows: WeekRow[] = [{
     id: userId, me: true, full_name: '', avatar_url: null, posted, quota, done, weekDone: done >= quota,
-    left: Math.max(0, quota - done), validatedDay: dayOf(myAt), rank: null, daysAgo: null, canNudge: false,
+    left: Math.max(0, quota - done), validatedDay: dayOf(myAt), rank: null, place: null, daysAgo: null, canNudge: false,
   }];
   const nudge = new Set(circle.toNudge.map(f => f.id));
   for (const f of circle.friends) {
@@ -72,7 +75,7 @@ export async function loadCircleWeek(userId: string, force = false): Promise<Cir
     at.set(f.id, f.validatedAt);
     rows.push({
       id: f.id, me: false, full_name: f.full_name, avatar_url: f.avatar_url, posted: f.posted, quota: f.quota, done: f.done,
-      weekDone: f.weekDone, left: Math.max(0, f.quota - f.done), validatedDay: dayOf(f.validatedAt), rank: null,
+      weekDone: f.weekDone, left: Math.max(0, f.quota - f.done), validatedDay: dayOf(f.validatedAt), rank: null, place: null,
       daysAgo: f.daysAgo, canNudge: FEATURES.manualNudges && !f.weekDone && nudge.has(f.id),
     });
   }
@@ -86,5 +89,15 @@ export async function loadCircleWeek(userId: string, force = false): Promise<Cir
     b.done / b.quota - a.done / a.quota || a.left - b.left || Number(b.me) - Number(a.me)
     || (a.daysAgo ?? 99) - (b.daysAgo ?? 99) || a.full_name.localeCompare(b.full_name));
 
+  // Le classement au taux (onglet Cercle) : séances faites sur séances prévues, puis le plus de séances, puis le
+  // premier à avoir validé. 6 sur 4 passe devant 2 sur 2.
+  [...rows].filter(r => r.done > 0).sort((a, b) => byRate(a, b, at)).forEach((r, i) => { r.place = i + 1; });
+
   return { rows: [...arrived, ...running], validated: arrived.length, total: rows.length, daysLeft: 7 - dayIndex(new Date()), monday: monday.getTime() };
+}
+
+/** Ordre du classement au taux : le meilleur d'abord. */
+export function byRate(a: Pick<WeekRow, 'id' | 'done' | 'quota' | 'me' | 'full_name'>, b: Pick<WeekRow, 'id' | 'done' | 'quota' | 'me' | 'full_name'>, at?: Map<string, number | null>): number {
+  return b.done / Math.max(1, b.quota) - a.done / Math.max(1, a.quota) || b.done - a.done
+    || ((at?.get(a.id) ?? Infinity) - (at?.get(b.id) ?? Infinity)) || Number(b.me) - Number(a.me) || a.full_name.localeCompare(b.full_name);
 }

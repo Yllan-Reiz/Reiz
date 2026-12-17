@@ -1,4 +1,4 @@
-import { View, Text, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, RefreshControl, ActivityIndicator, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { CircleWeekPanel } from './CircleWeek';
 import { ChallengeCard } from './PromoChallenge';
@@ -6,7 +6,7 @@ import { InviteCircleCard } from './InviteCircleCard';
 import type { CircleWeek } from '../lib/circleWeek';
 import type { Challenge } from '../lib/challenge';
 import { GUTTER } from '../constants';
-import { F, s } from '../styles';
+import { F } from '../styles';
 import { t, formatDate } from '../i18n';
 
 // L'onglet Cercle (17/12/2026, FEATURES.circleTab) : il remplace l'onglet Objectifs, que presque personne n'ouvrait
@@ -16,7 +16,7 @@ import { t, formatDate } from '../i18n';
 
 type Me = { name: string | null; avatar: string | null };
 
-export function CircleTab({ data, loading, me, userId, friendCount, challenge, onOpenChallenge, onOpenProfile, onPost, refreshing, onRefresh, bottomPad }: {
+export function CircleTab({ data, loading, me, userId, friendCount, challenge, onOpenChallenge, onOpenProfile, refreshing, onRefresh, bottomPad }: {
   data: CircleWeek | null;
   loading: boolean;
   me: Me;
@@ -25,15 +25,12 @@ export function CircleTab({ data, loading, me, userId, friendCount, challenge, o
   challenge: Challenge | null;
   onOpenChallenge: () => void;
   onOpenProfile: (id: string) => void;
-  onPost: () => void;
+  onPost?: () => void;
   refreshing: boolean;
   onRefresh: () => void;
   bottomPad: number;
 }) {
-  const mine = data?.rows.find(r => r.me);
-  const todayIdx = data ? 7 - data.daysLeft : 0;
-  // Il me reste des séances et je n'ai pas posté aujourd'hui : le bouton pour aller compter dans le tableau.
-  const canPost = !!mine && !mine.weekDone && !mine.posted[todayIdx];
+  // « Poster ma séance » retiré (17/12/2026, demande de Yllan) : le « + » de la barre du bas suffit.
   const alone = !!data && data.total < 2;
 
   return (
@@ -73,17 +70,9 @@ export function CircleTab({ data, loading, me, userId, friendCount, challenge, o
       </View>
       {(alone || (!data && !loading)) && <InviteCircleCard userId={userId} friendCount={friendCount} />}
 
-      {!!data && !alone && canPost && (
-        <View style={{ paddingHorizontal: GUTTER, marginTop: 16 }}>
-          <TouchableOpacity style={s.btn} onPress={onPost} activeOpacity={0.85} accessibilityRole="button">
-            <Text style={s.btnText} maxFontSizeMultiplier={1.2}>{t('circleWeek.postCta')}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       {!!data && !alone && (
         <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 19, fontFamily: F.regular, textAlign: 'center', marginTop: 16, marginHorizontal: GUTTER + 14 }} maxFontSizeMultiplier={1.2}>
-          {t('circleWeek.rule')}
+          {t('circleWeek.rateRule')}
         </Text>
       )}
     </ScrollView>
