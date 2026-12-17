@@ -89,15 +89,26 @@ export async function loadCircleWeek(userId: string, force = false): Promise<Cir
     b.done / b.quota - a.done / a.quota || a.left - b.left || Number(b.me) - Number(a.me)
     || (a.daysAgo ?? 99) - (b.daysAgo ?? 99) || a.full_name.localeCompare(b.full_name));
 
-  // Le classement au taux (onglet Cercle) : séances faites sur séances prévues, puis le plus de séances, puis le
-  // premier à avoir validé. 6 sur 4 passe devant 2 sur 2.
-  [...rows].filter(r => r.done > 0).sort((a, b) => byRate(a, b, at)).forEach((r, i) => { r.place = i + 1; });
+  // Le classement de l'onglet Cercle (refait le 17/12/2026 à la demande de Yllan) : il se joue sur l'objectif de chacun.
+  // D'abord ceux qui ont atteint leur objectif de la semaine, dans l'ordre où ils l'ont atteint ; puis ceux qui en sont le
+  // plus près. Avant, au taux brut, « 2 séances sur 1 » passait devant « 3 sur 4 » : dépasser son objectif comptait
+  // plus que l'atteindre.
+  [...rows].filter(r => r.done > 0).sort((a, b) => byGoal(a, b, at)).forEach((r, i) => { r.place = i + 1; });
 
   return { rows: [...arrived, ...running], validated: arrived.length, total: rows.length, daysLeft: 7 - dayIndex(new Date()), monday: monday.getTime() };
 }
 
-/** Ordre du classement au taux : le meilleur d'abord. */
-export function byRate(a: Pick<WeekRow, 'id' | 'done' | 'quota' | 'me' | 'full_name'>, b: Pick<WeekRow, 'id' | 'done' | 'quota' | 'me' | 'full_name'>, at?: Map<string, number | null>): number {
-  return b.done / Math.max(1, b.quota) - a.done / Math.max(1, a.quota) || b.done - a.done
-    || ((at?.get(a.id) ?? Infinity) - (at?.get(b.id) ?? Infinity)) || Number(b.me) - Number(a.me) || a.full_name.localeCompare(b.full_name);
+type GoalRow = Pick<WeekRow, 'id' | 'done' | 'quota' | 'me' | 'full_name'>;
+
+/** Part de son objectif de la semaine déjà faite, plafonnée à 1 : dépasser son objectif ne fait pas monter. */
+export const goalShare = (r: { done: number; quota: number }) => Math.min(1, r.done / Math.max(1, r.quota));
+
+/** Ordre du classement à l'objectif : le meilleur d'abord. Objectif atteint : le premier arrivé passe devant (puis
+ *  le plus de séances). Pas encore atteint : la plus grande part faite, puis le moins de séances qui restent. */
+export function byGoal(a: GoalRow, b: GoalRow, at?: Map<string, number | null>): number {
+  const pa = goalShare(a), pb = goalShare(b);
+  if (pa !== pb) return pb - pa;
+  const tie = Number(b.me) - Number(a.me) || a.full_name.localeCompare(b.full_name);
+  if (pa >= 1) return ((at?.get(a.id) ?? Infinity) - (at?.get(b.id) ?? Infinity)) || b.done - a.done || tie;
+  return (a.quota - a.done) - (b.quota - b.done) || tie;
 }
