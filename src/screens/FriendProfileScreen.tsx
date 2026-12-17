@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { personSeed } from '../lib/people';
 import { memoGet, memoSet } from '../lib/cache';
+import { usePioneer } from '../lib/pioneers';
 import { View, Text, TouchableOpacity, Animated, Alert, ActivityIndicator, Modal, Share, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, currentUser } from '../lib/supabase';
@@ -310,7 +311,8 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
   const heroH = Math.round(Math.min(winH * 0.72, 620));
   const ongoing = objectives.filter(o => !isCompleted(o));
   const achieved = objectives.filter(isCompleted);
-  const badges = computeBadges(recentUpdates, objectives);
+  const pioneer = usePioneer(userId);
+  const badges = computeBadges(recentUpdates, objectives, pioneer);
   const memberSince = profile?.created_at ? formatDate(profile.created_at, { month: 'long', year: 'numeric' }) : '';
   const firstName = profile?.full_name?.split(' ')[0] || t('friendProfile.thisPerson');
   const topBtn = insets.top + 12;

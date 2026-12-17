@@ -116,6 +116,9 @@ private extension View {
   }
 }
 
+/** Toucher un widget ouvre sa page dans l'appli : reiz://ouvrir/<destination> (App.tsx, puis Main.tsx). */
+private func lien(_ destination: String) -> URL { URL(string: "reiz://ouvrir/\(destination)")! }
+
 private func jourLocal(_ d: Date) -> String {
   let f = DateFormatter()
   f.calendar = Calendar.current
@@ -235,12 +238,15 @@ struct FlammeWidgetView: View {
   }
 
   var body: some View {
-    switch family {
-    case .accessoryCircular: circulaire
-    case .accessoryRectangular: rectangulaire
-    case .systemMedium: moyen
-    default: petit
+    Group {
+      switch family {
+      case .accessoryCircular: circulaire
+      case .accessoryRectangular: rectangulaire
+      case .systemMedium: moyen
+      default: petit
+      }
     }
+    .widgetURL(lien("profil")) // la flamme se voit sur le profil
   }
 
   private var flamme: some View {
@@ -532,7 +538,7 @@ struct SemaineView: View {
 
 struct SemaineWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "ReizSemaine", provider: SemaineProvider()) { SemaineView(entry: $0) }
+    StaticConfiguration(kind: "ReizSemaine", provider: SemaineProvider()) { SemaineView(entry: $0).widgetURL(lien("objectifs")) }
       .configurationDisplayName("Ta semaine")
       .description("Tes séances de la semaine, jour par jour, face à ton rythme.")
       .supportedFamilies([.systemSmall, .systemMedium])
@@ -687,7 +693,7 @@ struct CercleView: View {
 
 struct CercleWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "ReizCercle", provider: CercleProvider()) { CercleView(entry: $0) }
+    StaticConfiguration(kind: "ReizCercle", provider: CercleProvider()) { CercleView(entry: $0).widgetURL(lien("cercle")) }
       .configurationDisplayName("Ton cercle")
       .description("Qui de ton cercle a déjà posté aujourd'hui.")
       .supportedFamilies([.systemSmall, .systemMedium])
@@ -816,7 +822,7 @@ struct RdvView: View {
 
 struct RdvWidget: Widget {
   var body: some WidgetConfiguration {
-    StaticConfiguration(kind: "ReizRdv", provider: RdvProvider()) { RdvView(entry: $0) }
+    StaticConfiguration(kind: "ReizRdv", provider: RdvProvider()) { RdvView(entry: $0).widgetURL(lien("publier")) }
       .configurationDisplayName("Ton rendez-vous")
       .description("Ta prochaine séance, à l'heure où tu t'entraînes d'habitude.")
       .supportedFamilies([.systemSmall, .accessoryRectangular])

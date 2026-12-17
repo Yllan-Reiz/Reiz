@@ -500,6 +500,7 @@ export const fr = {
     night: 'Couche-tard',
     s30: 'Inarrêtable',
     p50: 'Acharné',
+    pioneer: 'Pionnier',
   },
   profileSec: {
     badges: 'Badges',
@@ -1407,6 +1408,7 @@ export const fr = {
     nth: '{n}e duo',
   },
   badges: {
+    pioneer: "Là depuis le début : membre de la bêta de Reiz, avant sa sortie. Ce badge ne se gagne plus.",
     first: { one: 'Publier ta première progression.', other: 'Publier {count} progressions.' },
     streak: { one: 'Poster {count} jour d\'affilée.', other: "Poster {count} jours d'affilée." },
     goal: { one: "Atteindre la cible d'un objectif.", other: 'Atteindre la cible de {count} objectifs.' },

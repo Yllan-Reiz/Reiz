@@ -270,6 +270,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   const [circleWeek, setCircleWeek] = useState<CircleWeek | null>(null);
   // Onglet Cercle (FEATURES.circleTab) : la semaine du cercle s'ouvre à tous, c'est le cœur de l'onglet.
   const circleTab = circleTabOn(myUsername);
+  // Widget « Ton cercle » touché avant que le pseudo soit connu (voir l'effet des navIntent).
+  const wantCircle = useRef(false);
   const weekOn = circleTab || circleWeekOn(myUsername);
   // La semaine a été lue au moins une fois (réussie ou non) : l'onglet sait s'il doit attendre ou dire « vide ».
   const [weekTried, setWeekTried] = useState(false);
@@ -800,6 +802,15 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     // Objectif atteint puis « Nouvel objectif » : l'onglet des objectifs, création ouverte.
     // Notification « fixe ton premier objectif » : sans objectif, c'est le parcours de l'accueil qui s'ouvre.
     if (navIntent === 'new_objective') { setTab('objectives'); openCreate(); onNavIntentHandled?.(); return; }
+    // Widgets de l'écran d'accueil (1.9.0) : la flamme ouvre son profil, la semaine ses objectifs.
+    if (navIntent === 'my_profile') { setTab('profile'); onNavIntentHandled?.(); return; }
+    if (navIntent === 'my_objectives') { setTab('objectives'); onNavIntentHandled?.(); return; }
+    // Le widget « Ton cercle » ouvre l'onglet Cercle là où il existe, le fil sinon.
+    // Appli fermée, le pseudo n'est pas encore lu : on montre le fil et on bascule dès qu'on sait.
+    if (navIntent === 'circle_tab') {
+      if (circleTab) setTab('circle'); else { setTab('feed'); wantCircle.current = myUsername === null; }
+      onNavIntentHandled?.(); return;
+    }
     setTab(navIntent === 'friend_request' ? 'friends' : 'feed');
     onNavIntentHandled?.();
   }, [navIntent, covered]);
@@ -907,6 +918,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   // Onglet Cercle : l'onglet Objectifs n'existe plus, ce qui y menait (widget, notification « Nouvel objectif »)
   // arrive sur le profil, où sont maintenant les objectifs.
   useEffect(() => { if (circleTab && tab === 'objectives') setTab('profile'); }, [circleTab, tab]);
+  useEffect(() => { if (circleTab && wantCircle.current) { wantCircle.current = false; setTab('circle'); } }, [circleTab]);
+  useEffect(() => { if (myUsername !== null && !circleTab) wantCircle.current = false; }, [myUsername, circleTab]);
   // Chaque onglet ouvert est compté (17/12/2026) : avant, rien ne disait combien de gens allaient dans chacun.
   useEffect(() => { track('tab_open', { tab }, tab); }, [tab]);
   if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;

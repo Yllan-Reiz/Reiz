@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { usePioneer } from '../lib/pioneers';
 import { View, Text, TouchableOpacity, ScrollView, Animated, TextInput, Alert, ActivityIndicator, RefreshControl, Modal, useWindowDimensions, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -354,7 +355,8 @@ export function ProfileScreen({ circleTab = false, onClose, streak, onCreateObje
   const heroH = Math.round(Math.min(winH * 0.72, 620));
   const ongoing = objectives.filter(o => !isCompleted(o));
   const achieved = objectives.filter(isCompleted);
-  const badges = computeBadges(posts, objectives);
+  const pioneer = usePioneer(userId);
+  const badges = computeBadges(posts, objectives, pioneer);
   // Archives (phase 61) : hors du compteur et de l'historique, mais gardées pour les badges et le calendrier
   // (la séance a bien eu lieu). Repliées en bas du profil, visibles par toi seul.
   const shownPosts = posts.filter(p => !p.archived_at);

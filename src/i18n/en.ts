@@ -499,6 +499,7 @@ export const en: Dict = {
     night: 'Night owl',
     s30: 'Unstoppable',
     p50: 'Relentless',
+    pioneer: 'Pioneer',
   },
   profileSec: {
     badges: 'Badges',
@@ -1403,6 +1404,7 @@ export const en: Dict = {
     nth: 'Duo #{n}',
   },
   badges: {
+    pioneer: "Here from the start: one of Reiz's beta members, before launch. This badge can no longer be earned.",
     first: { one: 'Post your first progress update.', other: 'Post {count} progress updates.' },
     streak: { one: 'Post {count} day in a row.', other: 'Post {count} days in a row.' },
     goal: { one: 'Reach the target of a goal.', other: 'Reach the target of {count} goals.' },
