@@ -6,6 +6,7 @@ import * as Haptics from 'expo-haptics';
 import { supabase } from '../lib/supabase';
 import { timeAgo, frError } from '../lib/helpers';
 import { signAvatars } from '../lib/storage';
+import { memoGet, memoSet } from '../lib/cache';
 import { Comment } from '../lib/types';
 import { gifsAvailable, gifContent, gifIdOf, gifUrl, Gif } from '../lib/giphy';
 import { GifPicker } from './GifPicker';
@@ -190,12 +191,18 @@ export function CommentsModal({ visible, updateId, postOwnerId, currentUserId, f
         });
       }
       setLikes(map);
+      // Gardés en mémoire : rouvrir la discussion l'affiche tout de suite (17/12/2026).
+      memoSet(`comments:${updateId}`, { comments: list, likes: map });
     }
     setLoading(false);
   };
 
   useEffect(() => {
-    if (visible && updateId) fetchComments();
+    if (visible && updateId) {
+      const m = memoGet<{ comments: Comment[]; likes: Likes }>(`comments:${updateId}`);
+      if (m) { setComments(m.comments); setLikes(m.likes); setLoading(false); fetchComments(true); }
+      else { setComments([]); setLikes({}); fetchComments(); }
+    }
     if (!visible) { setReplyTo(null); setNewComment(''); }
   }, [visible, updateId]);
 
