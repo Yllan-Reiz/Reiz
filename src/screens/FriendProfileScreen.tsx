@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { personSeed } from '../lib/people';
+import { memoGet, memoSet } from '../lib/cache';
 import { View, Text, TouchableOpacity, Animated, Alert, ActivityIndicator, Modal, Share, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase, currentUser } from '../lib/supabase';
@@ -33,6 +35,12 @@ import { profileLink } from '../lib/invites';
 import { loadMuted, muteAvailable, isMuted, setMuted } from '../lib/notifSettings';
 import { clipboard } from '../components/InviteCard';
 
+/** Ce qu'on garde en mémoire d'un profil déjà ouvert, pour le rouvrir sans attendre. */
+type Snapshot = {
+  profile: any; avatarUrl: string | null; objectives: Objective[]; recentUpdates: Update[]; friendCount: number; streak: number;
+  relation: { kind: 'friends' | 'sent' | 'received' | 'none'; id?: string }; duo: DuoStats | null; activity: Record<string, string[]>;
+};
+
 export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onRelationChanged }: {
   userId: string;
   onClose: () => void;
@@ -44,16 +52,24 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
 }) {
   const insets = useSafeAreaInsets();
   const ambassador = useAmbassador(userId);
-  const [profile, setProfile] = useState<any>(null);
-  const [objectives, setObjectives] = useState<Objective[]>([]);
+  const snap = useRef(memoGet<Snapshot>(`friendProfile:${userId}`)).current;
+  const seed = useRef(personSeed(userId)).current;
+  const [profile, setProfile] = useState<any>(snap?.profile ?? (seed ? { full_name: seed.full_name, username: seed.username } : null));
+  const [objectives, setObjectives] = useState<Objective[]>(snap?.objectives ?? []);
   // Objectif atteint dont le parcours est ouvert (1.2).
   const [journeyId, setJourneyId] = useState<string | null>(null);
-  const [recentUpdates, setRecentUpdates] = useState<Update[]>([]);
-  const [friendCount, setFriendCount] = useState(0);
-  const [streak, setStreak] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [recentUpdates, setRecentUpdates] = useState<Update[]>(snap?.recentUpdates ?? []);
+  const [friendCount, setFriendCount] = useState(snap?.friendCount ?? 0);
+  const [streak, setStreak] = useState(snap?.streak ?? 0);
+  // Ouverture en quelques millisecondes (17/12/2026, demande de Yllan) : un profil déjà vu revient tel quel de la
+  // mémoire ; sinon, le nom et la photo notés là où on a touché la personne s'affichent tout de suite. Le reste
+  // arrive en deux temps : d'abord le profil, les objectifs et les amis (une requête chacun), puis les posts et
+  // leurs vignettes (trois allers-retours, ce qui faisait attendre plusieurs secondes devant la roue).
+  const [loading, setLoading] = useState(!snap && !seed);
+  const [ready1, setReady1] = useState(!!snap);
+  const [ready2, setReady2] = useState(!!snap);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(snap?.avatarUrl ?? seed?.avatar_url ?? null);
   const [viewing, setViewing] = useState<{ u: Update; meta: FeedMeta } | null>(null);
   const [showFriends, setShowFriends] = useState(false);
   // Maquette de la flamme qui compte (12/12, FEATURES.flameCount).
@@ -61,27 +77,31 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
   const [flameOpen, setFlameOpen] = useState(false);
   // Lien avec ce profil : on peut arriver ici depuis la liste d'amis d'un ami,
   // donc sur quelqu'un qui n'est pas (encore) dans ton cercle.
-  const [relation, setRelation] = useState<{ kind: 'friends' | 'sent' | 'received' | 'none'; id?: string }>({ kind: 'friends' });
+  const [relation, setRelation] = useState<{ kind: 'friends' | 'sent' | 'received' | 'none'; id?: string }>(snap?.relation ?? { kind: 'friends' });
   const [relBusy, setRelBusy] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [duo, setDuo] = useState<DuoStats | null>(null);
+  const [duo, setDuo] = useState<DuoStats | null>(snap?.duo ?? null);
   // Défi d'une semaine avec cet ami. null = pas de défi ; `duelReady` faux = fonction serveur absente (carte cachée).
   const [duel, setDuel] = useState<Duel | null>(null);
   const [duelReady, setDuelReady] = useState(false);
   const [duelBusy, setDuelBusy] = useState(false);
-  const [activityByObj, setActivityByObj] = useState<Record<string, Set<string>>>({});
+  const [activityByObj, setActivityByObj] = useState<Record<string, Set<string>>>(() => Object.fromEntries(Object.entries(snap?.activity ?? {}).map(([k, v]) => [k, new Set(v)])));
 
   // Déjà affiché une fois : un rechargement (après « Ajouter » ou « Accepter ») ne remet plus la roue plein écran.
-  const loadedOnce = useRef(false);
+  const loadedOnce = useRef(!!snap);
   useEffect(() => {
+    let alive = true;
     const load = async () => {
-      if (!loadedOnce.current) setLoading(true);
+      if (!loadedOnce.current && !seed) setLoading(true);
       const user = await currentUser();
+      if (!alive) return;
       if (user) setCurrentUserId(user.id);
-      // Audit du 30/11/2026 : tout part ensemble. Avant, cinq étapes se suivaient (l'amitié, puis le profil et les
-      // séances, puis le nombre d'amis, puis la série, puis les jours postés) : cinq allers-retours avec la roue à l'écran.
       const sinceISO = new Date(Date.now() - HEATMAP_MAX_DAYS * 24 * 60 * 60 * 1000).toISOString();
-      const [relRes, profileRes, objRes, updatesRes, fcRes, streakVal, actRes] = await Promise.all([
+      // Tout part ensemble (audit du 30/11/2026), mais la page n'attend plus les posts : elle s'affiche dès le
+      // premier temps (une requête chacun), les posts et leurs vignettes la complètent ensuite.
+      const postsP = loadProfilePosts(userId).catch(() => [] as Update[]);
+      const streakP = calculateStreak(userId).catch(() => 0);
+      const [relRes, profileRes, objRes, fcRes, actRes] = await Promise.all([
         user
           ? supabase.from('friendships').select('id, status, requester_id')
               .or(`and(requester_id.eq.${user.id},receiver_id.eq.${userId}),and(requester_id.eq.${userId},receiver_id.eq.${user.id})`)
@@ -89,51 +109,70 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
           : Promise.resolve({ data: null }),
         supabase.from('users').select('full_name, username, created_at, avatar_url, bio, sport').eq('id', userId).single(),
         selectObjectives('id, emoji, title, current_value, target_value, unit, visibility, duration_days, is_completed', cols => supabase.from('objectives').select(cols).eq('user_id', userId).neq('visibility', 'private').order('created_at', { ascending: false })),
-        // La base ne renvoie que les posts que tu as le droit de voir (RLS).
-        loadProfilePosts(userId).catch(() => [] as Update[]),
         // friend_count (fonction serveur) donne le vrai total.
         supabase.rpc('friend_count', { p_user: userId }),
-        calculateStreak(userId).catch(() => 0),
         // Jours postés par objectif (les 7 pastilles de chaque carte). Même règle d'accès que le reste.
         supabase.from('updates').select('objective_id, created_at').eq('user_id', userId).gte('created_at', sinceISO),
       ]);
+      if (!alive) return;
       const rel = relRes.data as { id: string; status: string; requester_id: string } | null;
       let isFriend = false;
+      let relation: Snapshot['relation'] = { kind: 'friends' };
       if (user) {
-        if (!rel) setRelation({ kind: 'none' });
-        else if (rel.status === 'accepted') { isFriend = true; setRelation({ kind: 'friends', id: rel.id }); }
-        else setRelation({ kind: rel.requester_id === user.id ? 'sent' : 'received', id: rel.id });
+        if (!rel) relation = { kind: 'none' };
+        else if (rel.status === 'accepted') { isFriend = true; relation = { kind: 'friends', id: rel.id }; }
+        else relation = { kind: rel.requester_id === user.id ? 'sent' : 'received', id: rel.id };
+        setRelation(relation);
       }
+      let avatar: string | null = avatarUrl;
       if (profileRes.data) {
         setProfile(profileRes.data);
         // Photo d'origine (déjà allégée à l'envoi, gardée sur le téléphone) : les versions réduites par Supabase
         // coûtaient deux requêtes et sont refusées quand leur quota est épuisé (25/10/2026).
         const path = profileRes.data.avatar_url;
-        if (path) signOne(path).then(url => setAvatarUrl(url)).catch(() => {});
-        else setAvatarUrl(null);
+        if (path) signOne(path).then(url => { avatar = url; if (alive) setAvatarUrl(url); }).catch(() => {});
+        else { avatar = null; setAvatarUrl(null); }
       }
-      if (objRes.data) setObjectives((objRes.data as Objective[]).map(inUnit));
-      setRecentUpdates(updatesRes.filter(u => u.objectives?.visibility !== 'private'));
-      if (!fcRes.error && typeof fcRes.data === 'number') setFriendCount(fcRes.data);
+      const objs = objRes.data ? (objRes.data as Objective[]).map(inUnit) : [];
+      if (objRes.data) setObjectives(objs);
+      let fc = 0;
+      if (!fcRes.error && typeof fcRes.data === 'number') fc = fcRes.data;
       else {
         // Sans la fonction serveur, la base ne laisse compter que ta propre amitié avec cette personne.
         const { data: fr } = await supabase.from('friendships').select('id').or(`requester_id.eq.${userId},receiver_id.eq.${userId}`).eq('status', 'accepted');
-        if (fr) setFriendCount(fr.length);
+        fc = fr ? fr.length : 0;
       }
-      // Binôme d'entraînement : duos validés avec cet ami (réservé aux amis).
-      if (isFriend && user) loadDuoStats(user.id, userId).then(setDuo).catch(() => setDuo(null)); else setDuo(null);
-      if (isFriend && FEATURES.duels) refreshDuel(); else { setDuel(null); setDuelReady(false); }
-      setStreak(streakVal);
+      setFriendCount(fc);
       const map: Record<string, Set<string>> = {};
       ((actRes.data || []) as { objective_id: string; created_at: string }[]).forEach(u => {
         if (!u.objective_id) return;
         (map[u.objective_id] ||= new Set<string>()).add(new Date(u.created_at).toDateString());
       });
       setActivityByObj(map);
+      // Binôme d'entraînement : duos validés avec cet ami (réservé aux amis).
+      let duoStats: DuoStats | null = null;
+      if (isFriend && user) loadDuoStats(user.id, userId).then(d => { duoStats = d; if (alive) setDuo(d); }).catch(() => setDuo(null)); else setDuo(null);
+      if (isFriend && FEATURES.duels) refreshDuel(); else { setDuel(null); setDuelReady(false); }
       loadedOnce.current = true;
+      setReady1(true);
       setLoading(false);
+
+      // Deuxième temps : les posts (avec vignettes) et la série.
+      const [posts, streakVal] = await Promise.all([postsP, streakP]);
+      if (!alive) return;
+      const visible = posts.filter(u => u.objectives?.visibility !== 'private');
+      setRecentUpdates(visible);
+      setStreak(streakVal);
+      setReady2(true);
+      memoSet(`friendProfile:${userId}`, {
+        profile: profileRes.data ?? profile, avatarUrl: avatar, objectives: objs, recentUpdates: visible, friendCount: fc,
+        streak: streakVal, relation, duo: duoStats,
+        activity: Object.fromEntries(Object.entries(map).map(([k, v]) => [k, [...v]])),
+      } satisfies Snapshot);
     };
     load();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, reloadKey]);
 
   const addFriend = async () => {
@@ -299,8 +338,8 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
             <WithSeal userId={userId} size={28} gap={4} style={{ justifyContent: 'center', paddingHorizontal: GUTTER }} childStyle={{ paddingHorizontal: 0 }}>
               <Text style={{ fontSize: 40, fontFamily: F.black, color: '#fff', textAlign: 'center', letterSpacing: -1.5, paddingHorizontal: GUTTER }} numberOfLines={2}>{profile?.full_name || t('common.user')} <FlameInline userId={userId} size={30} /></Text>
             </WithSeal>
-            <Text style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', fontFamily: F.semibold, marginTop: 4 }}>@{profile?.username}</Text>
-            <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', fontFamily: F.regular, marginTop: 2 }}>{t('profile.memberSince', { date: memberSince })}</Text>
+            <Text style={{ fontSize: 15, color: 'rgba(255,255,255,0.78)', fontFamily: F.semibold, marginTop: 4 }}>{profile?.username ? `@${profile.username}` : ' '}</Text>
+            <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.55)', fontFamily: F.regular, marginTop: 2 }}>{memberSince ? t('profile.memberSince', { date: memberSince }) : ' '}</Text>
             <AmbassadorPill userId={userId} name={firstName} />
             <SportBadge sport={profile?.sport} />
 
@@ -322,13 +361,16 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
               FEATURES.flameCount
                 ? { value: String(flameN), label: t('flame.stat'), icon: flameN > 0 ? <FlameMark tier={flameTier(flameN)} size={26} /> : undefined, onPress: () => setFlameOpen(true) }
                 : { value: t('days.streakWeeks', { n: streak }), label: t('main.statStreak') },
-              { value: String(recentUpdates.length), label: t('profile.posts') },
+              { value: ready2 ? String(recentUpdates.length) : '–', label: t('profile.posts') },
               // La liste des amis n'est montrée qu'aux amis (règle du serveur, friends_of).
-              { value: String(friendCount), label: tp('profile.friends', friendCount), onPress: relation.kind === 'friends' ? () => setShowFriends(true) : undefined },
+              { value: ready1 ? String(friendCount) : '–', label: tp('profile.friends', friendCount), onPress: relation.kind === 'friends' ? () => setShowFriends(true) : undefined },
             ]} />
             {flameOpen && <FlameSheet visible userId={userId} name={firstName} onClose={() => setFlameOpen(false)} />}
           </ProfileHero>
 
+          {/* Le nom et la photo sont déjà là : le reste de la page arrive dans un instant. */}
+          {!ready1 && <View style={{ paddingVertical: 40, alignItems: 'center' }}><ActivityIndicator color="#fff" /></View>}
+          {ready1 && (<>
           {/* Un ambassadeur est public : ses séances publiques sont visibles sans être son ami. */}
           {relation.kind !== 'friends' && !ambassador && (
             <Text style={{ color: '#888', fontSize: 13, textAlign: 'center', marginTop: 14, paddingHorizontal: 28 }}>
@@ -373,9 +415,12 @@ export function FriendProfileScreen({ userId, onClose, onOpenProfile, onDuo, onR
             )}
           </View>
 
-          <SectionHeader title={t('profile.history')} count={recentUpdates.length} style={{ paddingHorizontal: GUTTER, marginTop: 26 }} />
-          <MonthCalendar userId={userId} posts={recentUpdates} onOpen={openPost} />
-          <HistoryCarousel posts={recentUpdates} onOpen={openPost} emptyText={t('friendProfile.noPosts')} />
+          {ready2 ? (<>
+            <SectionHeader title={t('profile.history')} count={recentUpdates.length} style={{ paddingHorizontal: GUTTER, marginTop: 26 }} />
+            <MonthCalendar userId={userId} posts={recentUpdates} onOpen={openPost} />
+            <HistoryCarousel posts={recentUpdates} onOpen={openPost} emptyText={t('friendProfile.noPosts')} />
+          </>) : <View style={{ paddingVertical: 30, alignItems: 'center' }}><ActivityIndicator color="rgba(255,255,255,0.6)" /></View>}
+          </>)}
 
           <View style={{ height: 40 + insets.bottom }} />
         </Animated.ScrollView>

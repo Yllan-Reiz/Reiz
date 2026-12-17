@@ -10,6 +10,7 @@ import { GlassIconButton } from './ProfileSections';
 import { CachedImage } from './CachedImage';
 import { sendNudge } from './CircleRhythmCard';
 import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
+import { seedPerson } from '../lib/people';
 import type { CircleWeek, WeekRow } from '../lib/circleWeek';
 import { DAY_LETTERS, DAY_LONG, GUTTER } from '../constants';
 import { F, s } from '../styles';
@@ -97,7 +98,7 @@ function Row({ r, me, todayIdx, small, nudged, onNudge, onOpenProfile, byRate = 
       : tp('circleWeek.left', r.left);
   return (
     <TouchableOpacity
-      onPress={() => onOpenProfile(r.id)}
+      onPress={() => { seedPerson(r.id, { full_name: r.full_name, avatar_url: r.avatar_url }); onOpenProfile(r.id); }}
       disabled={r.me}
       activeOpacity={0.8}
       accessibilityLabel={`${firstName(r)}, ${r.done} / ${r.quota}, ${sub}`}
@@ -333,31 +334,45 @@ export function CircleWeekBoard({ data, me, onClose, onOpenProfile, onPost }: { 
 }
 
 /**
- * Le tableau de la semaine posé dans l'onglet Cercle (17/12/2026, circleTabOn) : sans calque ni croix.
- * Classement au taux de séances (demande de Yllan, 17/12 au soir) : celui qui poste tous les jours passe devant celui
- * qui a validé lundi puis plus rien. Ordre : ta place, ceux à relancer (bien en vue, avant le podium), le podium, la
- * suite du classement, puis ceux qui n'ont rien posté et qu'on ne peut pas relancer.
+ * Le tableau de la semaine posé dans l'onglet Cercle (17/12/2026, circleTabOn), sur deux pages qu'on fait glisser
+ * (comme le tableau d'avant, demande de Yllan) : « Classement » (ta place, podium, classement au taux de séances)
+ * et « Pas encore posté » (ceux à zéro, avec leur bouton « Relancer »).
  */
-export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek; me: Me; onOpenProfile: (id: string) => void }) {
+export function CircleWeekPanel({ data, me, onOpenProfile, page = 'board' }: { data: CircleWeek; me: Me; onOpenProfile: (id: string) => void; page?: 'board' | 'waiting' }) {
   const { width } = useWindowDimensions();
   const small = width < 350;
   const todayIdx = 7 - data.daysLeft;
   const [nudged, setNudged] = useState<Set<string>>(new Set());
   // « Relancer » ouvre la fenêtre du message (phase 65) au lieu d'envoyer tout de suite la phrase de toujours.
   const [nudgeFor, setNudgeFor] = useState<NudgeTarget | null>(null);
-  const [open, setOpen] = useState(false);
 
   const ranked = data.rows.filter(r => r.place !== null).sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
-  const zero = data.rows.filter(r => r.place === null);
-  // À relancer : ceux que l'app propose de relancer, les plus longtemps sans séance d'abord.
-  const toNudge = data.rows.filter(r => r.canNudge).sort((a, b) => (b.daysAgo ?? 99) - (a.daysAgo ?? 99));
-  const quiet = zero.filter(r => !r.canNudge);
+  // Pas encore posté : ceux qu'on peut relancer d'abord, les plus longtemps sans séance en tête.
+  const zero = data.rows.filter(r => r.place === null)
+    .sort((a, b) => Number(b.canNudge) - Number(a.canNudge) || Number(b.me) - Number(a.me) || (b.daysAgo ?? 99) - (a.daysAgo ?? 99));
   const podium = ranked.slice(0, 3);
   const place = placeLine(data, ranked);
   const row = (r: WeekRow) => (
     <Row key={r.id} r={r} me={me} todayIdx={todayIdx} small={small} nudged={nudged.has(r.id)} onNudge={() => setNudgeFor(r)} onOpenProfile={onOpenProfile} byRate />
   );
   const validatedText = data.validated === 0 ? t('circleWeek.noneYet') : tp('circleWeek.validated', data.validated);
+
+  if (page === 'waiting') {
+    return (
+      <GlassCard radius={28}>
+        <View style={{ padding: 16, gap: 14 }}>
+          <View>
+            <Text style={st.big} maxFontSizeMultiplier={1.15}>{zero.length}</Text>
+            <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{tp('circleWeek.waitingSub', zero.length)}</Text>
+          </View>
+          <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />
+          {zero.map(row)}
+        </View>
+        <NudgeSheet target={nudgeFor} onClose={() => setNudgeFor(null)} onSent={id => setNudged(prev => new Set(prev).add(id))} />
+      </GlassCard>
+    );
+  }
+
   return (
     <GlassCard radius={28}>
       <View style={{ padding: 16, gap: 14 }}>
@@ -388,61 +403,9 @@ export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek;
           </View>
         )}
 
-        {/* À relancer : une rangée de visages avec leur bouton, en haut de la carte, qu'on voit sans rien déplier. */}
-        {toNudge.length > 0 && (
-          <View>
-            <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secNudge')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16, marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
-              {toNudge.map(r => {
-                const done = nudged.has(r.id);
-                return (
-                  <View key={r.id} style={st.nudgeCard}>
-                    <TouchableOpacity onPress={() => onOpenProfile(r.id)} activeOpacity={0.8} style={{ alignItems: 'center' }} accessibilityLabel={r.full_name}>
-                      <Face r={r} me={me} size={50} />
-                      <Text style={{ color: '#fff', fontSize: 13.5, fontFamily: F.bold, marginTop: 6, maxWidth: 84 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{firstName(r)}</Text>
-                      <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11.5, fontFamily: F.regular, marginTop: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>
-                        {r.daysAgo !== null && r.daysAgo >= 2 ? t('circleWeek.daysShort', { n: r.daysAgo }) : tp('circleWeek.left', r.left)}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={() => setNudgeFor(r)}
-                      disabled={done}
-                      activeOpacity={0.85}
-                      accessibilityLabel={done ? t('rhythm.nudgedName', { name: r.full_name }) : t('rhythm.nudgeName', { name: r.full_name })}
-                      style={[st.nudge, { marginLeft: 0, marginTop: 10, alignSelf: 'stretch' }, done && st.nudgeDone]}
-                    >
-                      <Text style={{ color: done ? 'rgba(255,255,255,0.6)' : '#000', fontSize: 12.5, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.15}>{done ? t('rhythm.nudged') : t('rhythm.nudgeBtn')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          </View>
-        )}
-
         {podium.length > 0 && <Podium rows={podium} me={me} onOpenProfile={onOpenProfile} />}
         {ranked.length > 3 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secRanking')}</Text>}
         {ranked.slice(3).map(row)}
-
-        {quiet.length > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />}
-        {quiet.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secZero')}</Text>}
-        {(quiet.length <= 2 || open) && quiet.map(row)}
-        {quiet.length > 2 && !open && (
-          <TouchableOpacity
-            onPress={() => { Haptics.selectionAsync().catch(() => {}); setOpen(true); track('circle_week_tab', { tab: 'waiting', by: 'unfold', waiting: quiet.length }, 'circle'); }}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42 }}
-          >
-            <View style={{ flexDirection: 'row' }}>
-              {quiet.slice(0, 3).map((r, i) => (
-                <View key={r.id} style={[st.waitFace, i > 0 && { marginLeft: -12 }]}><Face r={r} me={me} size={30} /></View>
-              ))}
-            </View>
-            <Text style={{ flex: 1, color: 'rgba(255,255,255,0.7)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tp('circleWeek.notStarted', quiet.length)}</Text>
-            <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.5)" />
-          </TouchableOpacity>
-        )}
       </View>
       <NudgeSheet target={nudgeFor} onClose={() => setNudgeFor(null)} onSent={id => setNudged(prev => new Set(prev).add(id))} />
     </GlassCard>
@@ -493,7 +456,7 @@ function Podium({ rows, me, onOpenProfile }: { rows: WeekRow[]; me: Me; onOpenPr
       {order.map((r, i) => (
         <View key={r?.id ?? `vide-${i}`} style={{ flex: 1, alignItems: 'center' }}>
           {r ? (
-            <TouchableOpacity onPress={() => onOpenProfile(r.id)} disabled={r.me} activeOpacity={0.8} style={{ alignItems: 'center' }}
+            <TouchableOpacity onPress={() => { seedPerson(r.id, { full_name: r.full_name, avatar_url: r.avatar_url }); onOpenProfile(r.id); }} disabled={r.me} activeOpacity={0.8} style={{ alignItems: 'center' }}
               accessibilityLabel={`${r.place}, ${firstName(r)}, ${r.done} / ${r.quota}`}>
               <View>
                 <Face r={r} me={me} size={face[i]} />

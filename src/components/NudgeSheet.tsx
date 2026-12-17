@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, KeyboardAvoidingView, Platform, ActivityIndicator, StyleSheet } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, Modal, Pressable, TextInput, Platform, ActivityIndicator, StyleSheet, Animated, Keyboard, Easing } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -25,6 +25,20 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (target) { setPicked(0); setOwn(''); setBusy(false); } }, [target]);
 
+  // La fenêtre monte avec le clavier, à la même vitesse que lui (demande de Yllan, 17/12/2026) : on suit ses
+  // événements plutôt que KeyboardAvoidingView, qui dans une fenêtre modale la laissait sous le clavier.
+  const lift = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const move = (to: number, duration?: number) => Animated.timing(lift, {
+      toValue: to, duration: Platform.OS === 'ios' ? duration || 250 : 160, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77), useNativeDriver: true,
+    }).start();
+    const a = Keyboard.addListener(showEvt, e => move(-(e.endCoordinates.height - insets.bottom), e.duration));
+    const b = Keyboard.addListener(hideEvt, e => move(0, e?.duration));
+    return () => { a.remove(); b.remove(); };
+  }, [lift, insets.bottom]);
+
   const first = target ? target.full_name.split(' ')[0] : '';
   const lines = [
     ...(target && target.daysAgo !== null && target.daysAgo >= 2 ? [t('nudgeSheet.days', { count: target.daysAgo })] : []),
@@ -44,8 +58,9 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
   return (
     // Verre liquide, comme la feuille des commentaires (demande de Yllan, 17/12/2026) : on voit le cercle flouté dessous.
     <Modal visible={!!target} transparent animationType="slide" presentationStyle="overFullScreen" statusBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-        <Pressable style={{ flex: 1, justifyContent: 'flex-end' }} onPress={onClose} accessibilityLabel={t('common.cancel')}>
+      <View style={{ flex: 1 }}>
+        <Pressable style={{ flex: 1, justifyContent: 'flex-end' }} onPress={() => { Keyboard.dismiss(); onClose(); }} accessibilityLabel={t('common.cancel')}>
+          <Animated.View style={{ transform: [{ translateY: lift }] }}>
           <Pressable onPress={() => {}} style={{ paddingTop: 8, paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) + 4 }}>
             {/* Déborde en bas : seuls les coins du haut sont arrondis. */}
             <GlassSurface radius={30} intensity={60} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: -60 }}>
@@ -60,7 +75,7 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
                 <Text style={{ color: '#fff', fontSize: 19, fontFamily: F.black, letterSpacing: -0.4 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{t('nudgeSheet.title', { name: first })}</Text>
                 <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 13, lineHeight: 18, fontFamily: F.regular, marginTop: 2 }} maxFontSizeMultiplier={1.2}>{t('nudgeSheet.sub', { name: first })}</Text>
               </View>
-              <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('common.close')}>
+              <TouchableOpacity onPress={() => { Keyboard.dismiss(); onClose(); }} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} accessibilityLabel={t('common.close')}>
                 <Ionicons name="close" size={22} color="rgba(255,255,255,0.6)" />
               </TouchableOpacity>
             </View>
@@ -99,8 +114,9 @@ export function NudgeSheet({ target, onClose, onSent }: { target: NudgeTarget | 
               {busy ? <ActivityIndicator color="#000" /> : <Text style={s.btnText} maxFontSizeMultiplier={1.2}>{t('nudgeSheet.send')}</Text>}
             </TouchableOpacity>
           </Pressable>
+          </Animated.View>
         </Pressable>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

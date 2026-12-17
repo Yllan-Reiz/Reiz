@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { seedPerson } from '../lib/people';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, TouchableOpacity, ScrollView, TextInput, Image, Alert, ActivityIndicator, RefreshControl, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -615,7 +616,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
         <View style={{ marginBottom: 8 }}>
           <Text style={s.sectionTitle}>{t('friends.results')}</Text>
           {searchResults.map((u) => (
-            <TouchableOpacity key={u.id} style={s.friendRow} onPress={() => onViewProfile(u.id)} activeOpacity={0.8}>
+            <TouchableOpacity key={u.id} style={s.friendRow} onPress={() => { seedPerson(u.id, { full_name: u.full_name, avatar_url: u.avatar_url }); onViewProfile(u.id); }} activeOpacity={0.8}>
               <RowAvatar url={u.avatar_url} name={u.full_name} />
               <View style={s.friendRowInfo}>
                 <Text style={s.friendRowName}>{u.full_name}</Text>
@@ -666,7 +667,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
               le padding interne la remet dans la gouttière. */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.suggestScroll} contentContainerStyle={{ gap: 12, paddingHorizontal: GUTTER }}>
             {suggestions.map((u) => (
-              <TouchableOpacity key={u.id} style={s.suggestCard} onPress={() => onViewProfile(u.id)} activeOpacity={0.8}>
+              <TouchableOpacity key={u.id} style={s.suggestCard} onPress={() => { seedPerson(u.id, { full_name: u.full_name, avatar_url: u.avatar_url }); onViewProfile(u.id); }} activeOpacity={0.8}>
                 <SuggestAvatar url={u.avatar_url} name={u.full_name} />
                 <Text style={s.suggestName} numberOfLines={1}>{u.full_name}</Text>
                 <Text style={s.suggestObj} numberOfLines={2}>{u.objectiveTitle}</Text>
@@ -700,7 +701,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
         <TouchableOpacity
           key={f.friendship_id}
           style={s.friendRow}
-          onPress={() => onViewProfile(f.id)}
+          onPress={() => { seedPerson(f.id, { full_name: f.full_name, avatar_url: f.avatar_url }); onViewProfile(f.id); }}
           onLongPress={() => removeFriend(f.friendship_id, f.full_name)}
           activeOpacity={0.8}
         >

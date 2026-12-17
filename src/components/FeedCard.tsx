@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, memo, ReactNode } from 'react';
+import { seedPerson } from '../lib/people';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Alert, Animated, Easing, Pressable, Modal, FlatList, Platform, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -408,7 +409,7 @@ export function FeedCard({ u, meta, currentUserId, onDeleted, onBlocked, openCom
 
   const initial = uname.charAt(0).toUpperCase();
   const avatarUrl: string | undefined = u.users?.avatar_url;
-  const openAuthor = onOpenProfile && u.user_id ? () => onOpenProfile(u.user_id!) : undefined;
+  const openAuthor = onOpenProfile && u.user_id ? () => { seedPerson(u.user_id, { full_name: u.users?.full_name, username: u.users?.username, avatar_url: avatarUrl }); onOpenProfile(u.user_id!); } : undefined;
   // Ces morceaux sont des éléments, pas des composants : définis comme composants dans le rendu, React les démontait
   // et les remontait à chaque rendu de la carte (visages rechargés, emojis qui sautaient, toucher perdu).
   const avatar = (
