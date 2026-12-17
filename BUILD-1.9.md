@@ -34,6 +34,9 @@ runtimeVersion reste 1.2.0 : le code JS appelle le module de façon facultative,
    tous sur iPhone (FEATURES.circleTab), widget « Ton cercle » vers l'onglet Cercle, puis nouveau build : c'est lui
    qu'il faut rattacher à la version 1.9.0.
 
+5. 17/12/2026 vers 22 h 50 : build 28 lancé (2b00614b) avec le classement aux points et les commentaires gardés
+   en mémoire (commit 6ffbbf6). C'est LUI qu'il faut rattacher à la version 1.9.0, ni la 26 ni la 27.
+
 ## Nouveautés pour l'App Store
 
 Cinq langues : français (principale), anglais (États-Unis), espagnol (Espagne), espagnol (Mexique) et hébreu.
