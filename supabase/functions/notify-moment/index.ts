@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { T, asLang, fill, names, num as fmt, unit as unitIn, type Lang } from './texts.ts';
-import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked, type PushMessage } from './push.ts';
+import { fetchAll, sendExpo, forgetDeadTokens, unreadCounts, pushBlocked, checkReceipts, type PushMessage } from './push.ts';
 
 // Le moment Reiz (phase 29, 30/10/2026) : une notification par jour, qui s'adapte à chacun. Remplace le rappel de 19 h.
 //
@@ -207,11 +207,15 @@ const pick = <X>(list: X[], seed: string) => {
 
 Deno.serve(async (req) => {
   const expected = Deno.env.get('CRON_SECRET');
-  if (expected && req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
+  // Sans mot de passe défini, on refuse (audit du 16/12) : avant, tout le monde pouvait déclencher l'envoi.
+  if (!expected || req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
   const dry = new URL(req.url).searchParams.get('dry') === '1';
   const now = new Date();
   const since60 = new Date(now.getTime() - 60 * DAY).toISOString();
   const since14 = new Date(now.getTime() - 14 * DAY).toISOString();
+  // Toutes les 5 minutes, au passage : les accusés des notifications envoyées il y a plus d'un quart d'heure, par
+  // toutes les fonctions (phase 63). Les jetons des téléphones morts sont oubliés. Jamais bloquant.
+  if (!dry) await checkReceipts(supabase).catch(e => console.error('accusés', e));
 
   // Chaque table est lue en entier, par pages de 1000 (fetchAll). Une seule lecture en échec et on s'arrête là : avec
   // une table vide à la place des posts ou des objectifs, on relancerait ceux qui ont déjà posté.

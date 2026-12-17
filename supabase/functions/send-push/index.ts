@@ -328,7 +328,8 @@ async function circleCard(lang: Lang, recipientId: string, clock: { midnightISO:
 
 Deno.serve(async (req) => {
   const expected = Deno.env.get('WEBHOOK_SECRET');
-  if (expected && req.headers.get('x-webhook-secret') !== expected) {
+  // Sans mot de passe défini, on refuse (audit du 16/12) : avant, tout le monde pouvait déclencher l'envoi.
+  if (!expected || req.headers.get('x-webhook-secret') !== expected) {
     return new Response('Unauthorized', { status: 401 });
   }
 

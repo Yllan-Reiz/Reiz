@@ -27,7 +27,8 @@ const first = (n?: string | null) => (n || '').split(' ')[0] || '';
 
 Deno.serve(async (req) => {
   const expected = Deno.env.get('CRON_SECRET');
-  if (expected && req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
+  // Sans mot de passe défini, on refuse (audit du 16/12) : avant, tout le monde pouvait déclencher l'envoi.
+  if (!expected || req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
   const url = new URL(req.url);
   const dry = url.searchParams.get('dry') === '1';
   const now = url.searchParams.get('at') ? new Date(url.searchParams.get('at')!) : new Date();

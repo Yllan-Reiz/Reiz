@@ -4,6 +4,8 @@
 //   forgetDeadTokens oublie les jetons qu'Expo déclare morts (app supprimée, notifications coupées)
 //   unreadCounts     le chiffre de la pastille, compté par la base pour ceux qui reçoivent quelque chose
 //   fetchAll         lit une table en entier, par pages (Supabase coupe une lecture à 1000 lignes)
+//   checkReceipts    relit les accusés d'Expo un quart d'heure après (17/12/2026) : la plupart des téléphones morts
+//                    ne se déclarent qu'à ce moment-là, pas dans la réponse immédiate
 // Ce fichier est la SOURCE. Chaque fonction en garde une copie (./push.ts), parce que le déploiement d'une fonction
 // n'emporte que son propre dossier. Après une modification : node supabase/functions/sync-push.mjs
 
@@ -44,6 +46,10 @@ export async function sendExpo(messages: PushMessage[]): Promise<PushOutcome[]> 
         failAll(String(why));
         continue;
       }
+      // Les numéros de reçu, gardés pour relire l'accusé plus tard (checkReceipts).
+      const keep: { id: string; token: string }[] = [];
+      batch.forEach((m, k) => { const id = tickets[k]?.id; if (tickets[k]?.status === 'ok' && typeof id === 'string') keep.push({ id, token: m.to }); });
+      await keepTickets(keep);
       batch.forEach((_, k) => {
         const ticket = tickets[k];
         if (ticket?.status === 'ok') { out.push({ ok: true, dead: false, error: null }); return; }
@@ -57,6 +63,70 @@ export async function sendExpo(messages: PushMessage[]): Promise<PushOutcome[]> 
     }
   }
   return out;
+}
+
+// ---- Accusés de réception (17/12/2026, audit du 16/12 point 18) ----
+// Expo répond tout de suite « reçu » (un ticket), puis Apple ou Google disent plus tard si le téléphone existe encore
+// (l'accusé). Un téléphone dont l'app a été supprimée ne se déclare presque toujours qu'à l'accusé : son jeton restait
+// en base pour toujours. Les tickets sont notés dans push_tickets ; checkReceipts relit ceux de plus de 15 minutes.
+// Sans la table (base d'avant la phase 63), l'écriture échoue en silence et rien ne change.
+const RECEIPTS_URL = 'https://exp.host/--/api/v2/push/getReceipts';
+const rest = (path: string) => `${Deno.env.get('SUPABASE_URL')}/rest/v1/${path}`;
+const restHeaders = () => {
+  const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || Deno.env.get('SERVICE_KEY') || '';
+  return { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+};
+
+async function keepTickets(rows: { id: string; token: string }[]): Promise<void> {
+  if (rows.length === 0 || !Deno.env.get('SUPABASE_URL')) return;
+  try {
+    await fetch(rest('push_tickets'), { method: 'POST', headers: restHeaders(), body: JSON.stringify(rows), signal: AbortSignal.timeout(8000) });
+  } catch { /* un ticket perdu = un accusé pas relu, rien de grave */ }
+}
+
+/**
+ * Relit les accusés des tickets de plus de 15 minutes, oublie les jetons des téléphones morts, puis efface les
+ * tickets relus (et ceux de plus d'un jour, quoi qu'il arrive). Rend le nombre de jetons oubliés.
+ */
+// deno-lint-ignore no-explicit-any
+export async function checkReceipts(supabase: any): Promise<number> {
+  const before = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  const { data, error } = await supabase.from('push_tickets').select('id, token').lt('created_at', before).limit(1000);
+  if (error || !data || data.length === 0) return 0;
+  const rows = data as { id: string; token: string }[];
+  let dead: string[] = [];
+  const done: string[] = [];
+  try {
+    const res = await fetch(RECEIPTS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: rows.map(r => r.id) }),
+      signal: AbortSignal.timeout(20000),
+    });
+    // deno-lint-ignore no-explicit-any
+    const json: any = await res.json().catch(() => null);
+    const receipts = json?.data && typeof json.data === 'object' ? json.data : null;
+    if (!res.ok || !receipts) { console.error('accusés illisibles', res.status); return 0; }
+    for (const r of rows) {
+      const rc = receipts[r.id];
+      if (!rc) continue; // pas encore prêt : on réessaiera au prochain passage
+      done.push(r.id);
+      if (rc.status === 'error') {
+        const code = String(rc.details?.error || rc.message || '');
+        if (code === 'DeviceNotRegistered') dead.push(r.token);
+        else console.error('accusé en erreur', code);
+      }
+    }
+  } catch (e) {
+    console.error('accusés injoignables', e);
+    return 0;
+  }
+  dead = [...new Set(dead)];
+  if (dead.length) await forgetDeadTokens(supabase, dead);
+  if (done.length) await supabase.from('push_tickets').delete().in('id', done);
+  await supabase.from('push_tickets').delete().lt('created_at', new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+  if (dead.length) console.log('jetons morts oubliés (accusés)', dead.length);
+  return dead.length;
 }
 
 /**

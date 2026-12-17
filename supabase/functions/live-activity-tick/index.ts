@@ -50,7 +50,8 @@ const phaseAt = (deadline: number, now: number): Phase => {
 
 Deno.serve(async (req) => {
   const expected = Deno.env.get('CRON_SECRET');
-  if (expected && req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
+  // Sans mot de passe défini, on refuse (audit du 16/12) : avant, tout le monde pouvait déclencher l'envoi.
+  if (!expected || req.headers.get('x-cron-secret') !== expected) return new Response('Unauthorized', { status: 401 });
   const params = new URL(req.url).searchParams;
   const dry = params.get('dry') === '1';
   const now = Date.now();
