@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Linking, AppState } from 'react-native';
+import { Linking, AppState, View, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
 import * as Updates from 'expo-updates';
@@ -334,6 +334,34 @@ function AppInner() {
 
   if (screen === 'splash') return <Splash onNext={() => setScreen('onboarding')} />;
   if (screen === 'onboarding') return <Onboarding onNext={() => setScreen('main')} onBack={() => setScreen('splash')} />;
+  // Publier par-dessus le fil (FEATURES.postLayer, 17/12/2026) : Main reste monté à la même place, l'écran Publier se
+  // pose dessus. « Retour » retrouve le fil tel quel (onglet, profil ouvert, position). Publier repart d'un fil neuf
+  // (mainKey), comme avant, pour montrer la séance en haut. Les fenêtres d'accueil attendent, comme avant.
+  if (FEATURES.postLayer && (screen === 'main' || screen === 'post')) {
+    const posting = screen === 'post';
+    return (
+      <>
+        <Main key={mainKey} onPost={openPost} navIntent={navIntent} onNavIntentHandled={() => setNavIntent(null)} postedAt={postedAt} covered={posting} />
+        {!posting && (
+          <>
+            <WhatsNewModal />
+            <NewPasswordModal visible={recovery} onClose={() => setRecovery(false)} />
+            {!WELCOME_FLOW ? <FindFriendsPrompt /> : QUICK_START ? <QuickStart onChanged={() => setMainKey(k => k + 1)} /> : <WelcomeFlow onChanged={() => setMainKey(k => k + 1)} />}
+          </>
+        )}
+        {posting && (
+          <View style={[StyleSheet.absoluteFill, { zIndex: 100, elevation: 100, backgroundColor: '#0a0a0a' }]}>
+            <PostScreen
+              duoWith={postDuoWith}
+              objectiveId={postObjective}
+              onBack={() => setScreen('main')}
+              onPublish={(next) => { if (next) setNavIntent(next); else setPostedAt(Date.now()); setMainKey(k => k + 1); setScreen('main'); }}
+            />
+          </View>
+        )}
+      </>
+    );
+  }
   if (screen === 'main') return (
     <>
       <Main key={mainKey} onPost={openPost} navIntent={navIntent} onNavIntentHandled={() => setNavIntent(null)} postedAt={postedAt} />

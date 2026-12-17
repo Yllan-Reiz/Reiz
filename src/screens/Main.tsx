@@ -130,14 +130,18 @@ function PostButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
+export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered = false }: {
   // duoWith : ouvre la publication avec cet ami déjà identifié (réponse à un duo).
   onPost: (opts?: { duoWith?: string; from?: string }) => void;
   navIntent?: string | null;
   onNavIntentHandled?: () => void;
   /** Heure de la dernière publication (App.tsx) : de retour dans le fil, on propose les notifications. */
   postedAt?: number | null;
+  /** L'écran Publier est ouvert par-dessus (FEATURES.postLayer) : le fil reste monté mais se tient tranquille. */
+  covered?: boolean;
 }) {
+  const coveredRef = useRef(covered);
+  coveredRef.current = covered;
   const insets = useSafeAreaInsets();
   const bottomPad = navClearance(insets.bottom);
   const [tab, setTab] = useState('feed');
@@ -200,7 +204,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     setProfileStack(st => (layered && st[st.length - 1] === id ? st : [...st, id]));
   };
   // Un profil est ouvert en calque : la page dessous est recouverte (ses vidéos et animations s'arrêtent).
-  const profileOpen = layered && profileStack.length > 0;
+  // Publier ouvert par-dessus (postLayer) compte comme un calque : vidéos arrêtées, fenêtres automatiques en attente.
+  const profileOpen = (layered && profileStack.length > 0) || covered;
   // Une amitié a bougé ailleurs que dans l'onglet Amis (demande acceptée dans le fil, ajout depuis un profil) :
   // l'onglet, resté monté, se relit à son prochain retour à l'écran.
   const [relationTick, setRelationTick] = useState(0);
@@ -246,7 +251,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   // null = pas encore chargé (évite d'afficher la carte d'activation par erreur).
   const [friendCount, setFriendCount] = useState<number | null>(null);
   // 1.3 : rappel de mise à jour quand l'App Store a plus récent (une fois par version, voir updatePrompt.ts).
-  useEffect(() => { const id = setTimeout(() => { maybeAskForUpdate(); }, 4000); return () => clearTimeout(id); }, []);
+  useEffect(() => { const id = setTimeout(() => { if (!coveredRef.current) maybeAskForUpdate(); }, 4000); return () => clearTimeout(id); }, []);
   // Chantier 6 : amis avec qui un défi est déjà ouvert (le bouton « Lancer un défi » des posts en duo les évite).
   const [duelBusyIds, setDuelBusyIds] = useState<Set<string> | undefined>(undefined);
   const [duelKey, setDuelKey] = useState(0);
@@ -750,7 +755,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
 
   // Deep link des notifications : taper une notif ouvre le bon onglet
   useEffect(() => {
-    if (!navIntent) return;
+    // Écran Publier par-dessus : la destination attend le retour dans le fil (ou le fil neuf après publication).
+    if (!navIntent || covered) return;
     // Lien de profil ouvert (partage d'un profil) : le fil, puis ce profil par-dessus.
     if (navIntent.startsWith('profile:')) {
       setShowActivity(false); setShowWeekBoard(false); setShowChallenge(false);
@@ -776,7 +782,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
     if (navIntent === 'new_objective') { setTab('objectives'); openCreate(); onNavIntentHandled?.(); return; }
     setTab(navIntent === 'friend_request' ? 'friends' : 'feed');
     onNavIntentHandled?.();
-  }, [navIntent]);
+  }, [navIntent, covered]);
 
   const progressPct = (obj: Objective) => obj.target_value > 0 ? Math.min(Math.round((obj.current_value / obj.target_value) * 100), 100) : 0;
 
@@ -868,6 +874,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (covered) return false; // l'écran Publier par-dessus gère son retour
       if (showWeekBoard || showChallenge) return false;
       if (profileStack.length > 0) { setProfileStack(st => st.slice(0, -1)); return true; }
       if (showActivity) { setShowActivity(false); setUnreadCount(0); setAppBadge(0); return true; }
@@ -875,7 +882,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt }: {
       return false;
     });
     return () => sub.remove();
-  }, [profileStack.length, showActivity, tab, showWeekBoard, showChallenge]);
+  }, [profileStack.length, showActivity, tab, showWeekBoard, showChallenge, covered]);
 
   if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
   // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.

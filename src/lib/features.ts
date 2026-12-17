@@ -164,6 +164,14 @@ export const FEATURES = {
    *  `smoothNav: true,`. */
   smoothNav: Platform.OS !== 'android',
 
+  // ---- Publier par-dessus le fil (17/12/2026, audit du 16/12 point 3). Le « + » ouvrait l'écran Publier À LA PLACE du
+  //  fil : en revenant sans publier, tout se rechargeait (une vingtaine de requêtes), on repartait en haut du fil et on
+  //  perdait l'onglet ou le profil d'où on venait. Allumée : le fil reste monté dessous, figé (vidéos arrêtées, aucune
+  //  fenêtre ne s'ouvre seule), et « Retour » le retrouve tel quel. Après une publication, le fil repart à neuf comme
+  //  avant, pour afficher la séance en haut. À `false` : l'ancien échange d'écrans, code intact.
+  //  ANDROID : coupée tant qu'elle n'y a pas été essayée (même règle que smoothNav).
+  postLayer: Platform.OS !== 'android',
+
   // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
   // story » d'avant, tel quel.
   /** Dans « Partager en story », on glisse à droite de la story photo pour trouver des stickers à fond transparent
