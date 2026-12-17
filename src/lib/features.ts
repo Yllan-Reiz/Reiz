@@ -183,8 +183,9 @@ export const FEATURES = {
   /** L'onglet Cercle (17/12/2026, demande de Yllan) à la place de l'onglet Objectifs, que presque personne n'ouvrait :
    *  le défi en cours et la semaine du cercle (ouverte à tous avec lui). Les objectifs passent sur le profil
    *  (bouton « Nouvel objectif »). À `false` : l'onglet Objectifs revient, code intact (components/ObjectivesTab.tsx).
-   *  ANDROID : coupé tant qu'il n'y a pas été essayé (même règle que smoothNav). */
-  circleTab: Platform.OS !== 'android',
+   *  ANDROID : coupé tant qu'il n'y a pas été essayé (même règle que smoothNav).
+   *  17/12/2026 : d'abord pour Yllan seul (CIRCLE_TAB_TESTERS), à sa demande. Toujours passer par `circleTabOn(pseudo)`. */
+  circleTab: false,
 
   // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
   // story » d'avant, tel quel.
@@ -282,6 +283,15 @@ export const FEATURES = {
 export const CIRCLE_WEEK_TESTERS = ['yllan'];
 
 /** Vrai si ce compte voit la pastille et le tableau de la semaine du cercle. */
+/** Les comptes qui essaient l'onglet Cercle dans l'app publiée (17/12/2026 : Yllan seul, à sa demande). */
+export const CIRCLE_TAB_TESTERS = ['yllan'];
+
+/** Vrai si ce compte a l'onglet Cercle à la place de l'onglet Objectifs. Jamais sur Android pour l'instant. */
+export function circleTabOn(username?: string | null): boolean {
+  if (Platform.OS === 'android') return false;
+  return FEATURES.circleTab || (!!username && CIRCLE_TAB_TESTERS.includes(username.toLowerCase()));
+}
+
 export function circleWeekOn(username?: string | null): boolean {
   return FEATURES.circleWeek || (!!username && CIRCLE_WEEK_TESTERS.includes(username.toLowerCase()));
 }

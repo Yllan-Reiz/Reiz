@@ -52,7 +52,7 @@ import { ObjectivesTab } from '../components/ObjectivesTab';
 import { CircleTab } from '../components/CircleTab';
 import { useCloseCircle } from '../lib/closeCircle';
 import { t, unitLabel, dirIcon, isRTL } from '../i18n';
-import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
+import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn, circleTabOn } from '../lib/features';
 import { loadCircleWeek, type CircleWeek } from '../lib/circleWeek';
 import { CircleWeekPill, CircleWeekBoard } from '../components/CircleWeek';
 import { ChallengeCard, ChallengeBoard } from '../components/PromoChallenge';
@@ -269,7 +269,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   const [myName, setMyName] = useState<string | null>(null);
   const [circleWeek, setCircleWeek] = useState<CircleWeek | null>(null);
   // Onglet Cercle (FEATURES.circleTab) : la semaine du cercle s'ouvre à tous, c'est le cœur de l'onglet.
-  const circleTab = FEATURES.circleTab;
+  const circleTab = circleTabOn(myUsername);
   const weekOn = circleTab || circleWeekOn(myUsername);
   // La semaine a été lue au moins une fois (réussie ou non) : l'onglet sait s'il doit attendre ou dire « vide ».
   const [weekTried, setWeekTried] = useState(false);
@@ -1223,6 +1223,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
       {tabMounted('profile') && (
         <Pane shown={tab === 'profile'} active={tabActive('profile')}>
         <ProfileScreen
+          circleTab={circleTab}
           onViewProfile={openProfile}
           onClose={() => setTab('feed')}
           streak={streak}
