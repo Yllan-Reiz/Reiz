@@ -545,6 +545,7 @@ export const fr = {
     nudged: { one: 'te relance 💪', other: 'te relancent 💪' },
     congrats: 'te félicite {emoji}',
     nudgedSub: 'Poste ta prochaine séance',
+    nudgeAnswered: 'a posté après ta relance 🔥',
     posted: 'a posté',
     endorsed: 'a validé ton tag',
     atGym: 'est à {place}',
@@ -982,6 +983,17 @@ export const fr = {
     emptyTitle: "Ton cercle est encore vide",
     emptyText: "Ajoute tes amis : chaque semaine, tu verras qui a tenu son rythme, qui est en course, et qui relancer.",
   },
+  // La relance avec un message (17/12/2026, phase 65) : la fenêtre ouverte par « Relancer » dans l'onglet Cercle.
+  nudgeSheet: {
+    title: 'Relancer {name}',
+    sub: '{name} reçoit une notification avec ta phrase.',
+    days: '{count} jours sans séance, tu fais quoi ?',
+    p1: "Je t'attends au classement 👀",
+    p2: 'Une séance et je te lâche.',
+    p3: 'On y va ensemble cette semaine ?',
+    custom: 'Ou écris ta phrase',
+    send: 'Envoyer',
+  },
   circleWeek: {
     pillA11y: 'La semaine du cercle : {done} sur {total} ont validé leur semaine. Ouvrir le tableau',
     weekOf: 'SEMAINE DU {date}',
@@ -1000,6 +1012,11 @@ export const fr = {
     waitingSub: { one: "n'a pas encore posté cette semaine", other: "n'ont pas encore posté cette semaine" },
     nudgeRule: 'Une relance par ami et par jour.',
     rule: 'Chacun joue son propre objectif. Lundi, tout repart à zéro.',
+    placeFirst: 'Tu es 1er cette semaine 👑',
+    placeDone: 'Tu es {rank} cette semaine.',
+    placeNext: { one: 'Encore {count} séance et tu entres {rank} au classement.', other: 'Encore {count} séances et tu entres {rank} au classement.' },
+    placeRival: 'Poste avant {name} pour passer devant.',
+    placeLost: 'Ta semaine ne peut plus être validée. Lundi, tout repart à zéro.',
     postCta: 'Poster ma séance',
   },
   // Le défi des promos (11/12/2026, phase 53) : la carte du fil et le classement. Seuls les membres d'un groupe inscrit

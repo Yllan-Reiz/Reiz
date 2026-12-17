@@ -47,6 +47,7 @@ type Texts = {
   reactionTitle: string; reactionBodyCaption: string; reactionBody: string;
   commentTitle: string; replyTitle: string; commentLikeTitle: string;
   nudgeTitle: string; nudgeBody: string;
+  nudgeAnsweredTitle: string; nudgeAnsweredBody: string;
   congratsTitle: string; congratsBody: string; congratsBodyNoObj: string;
   friendPostTitleObj: string; friendPostTitle: string; friendPostBody: string;
   objectiveDoneTitle: string; objectiveDoneBody: string; objectiveDoneBodyNoObj: string;
@@ -112,6 +113,7 @@ export const T: Record<Lang, Texts> = {
     commentTitle: '{name} a commenté {post}', replyTitle: "{name} t'a répondu", commentLikeTitle: '{name} a aimé ton commentaire ❤️',
     congratsTitle: '{name} te félicite {emoji}', congratsBody: 'Pour ton objectif tenu : {obj}', congratsBodyNoObj: 'Pour ton objectif tenu.',
     nudgeTitle: '{name} te relance 💪', nudgeBody: "Ça fait quelques jours sans séance. Poste la prochaine, ton cercle t'attend.",
+    nudgeAnsweredTitle: '{name} a posté après ta relance 🔥', nudgeAnsweredBody: 'Ta relance a marché. Va voir sa séance.',
     friendPostTitleObj: '{name} a posté : {obj}', friendPostTitle: '{name} vient de publier', friendPostBody: 'Viens voir sa progression et réagis.',
     objectiveDoneTitle: '🏆 {name} a atteint son objectif', objectiveDoneBody: '« {obj} ». Va lui dire bravo.', objectiveDoneBodyNoObj: 'Va lui dire bravo.',
     friendPostMoreOne: 'Et 1 autre post de ton cercle.', friendPostMore: 'Et {n} autres posts de ton cercle.',
@@ -206,6 +208,7 @@ export const T: Record<Lang, Texts> = {
     commentTitle: '{name} commented on {post}', replyTitle: '{name} replied to you', commentLikeTitle: '{name} liked your comment ❤️',
     congratsTitle: '{name} congratulates you {emoji}', congratsBody: 'For the goal you kept: {obj}', congratsBodyNoObj: 'For the goal you kept.',
     nudgeTitle: '{name} is nudging you 💪', nudgeBody: "It's been a few days without a session. Post the next one, your circle is waiting.",
+    nudgeAnsweredTitle: '{name} posted after your nudge 🔥', nudgeAnsweredBody: 'Your nudge worked. Go see the session.',
     friendPostTitleObj: '{name} posted: {obj}', friendPostTitle: '{name} just posted', friendPostBody: 'Come see their progress and react.',
     objectiveDoneTitle: '🏆 {name} reached their goal', objectiveDoneBody: '"{obj}". Go cheer them on.', objectiveDoneBodyNoObj: 'Go cheer them on.',
     friendPostMoreOne: 'Plus 1 more post from your circle.', friendPostMore: 'Plus {n} more posts from your circle.',
@@ -300,6 +303,7 @@ export const T: Record<Lang, Texts> = {
     commentTitle: '{name} ha comentado {post}', replyTitle: '{name} te ha respondido', commentLikeTitle: '{name} ha dado me gusta a tu comentario ❤️',
     congratsTitle: '{name} te felicita {emoji}', congratsBody: 'Por el objetivo que cumpliste: {obj}', congratsBodyNoObj: 'Por el objetivo que cumpliste.',
     nudgeTitle: '{name} te da un empujón 💪', nudgeBody: 'Llevas unos días sin sesión. Publica la próxima, tu círculo te espera.',
+    nudgeAnsweredTitle: '{name} publicó tras tu empujón 🔥', nudgeAnsweredBody: 'Tu empujón funcionó. Mira su sesión.',
     friendPostTitleObj: '{name} ha publicado: {obj}', friendPostTitle: '{name} acaba de publicar', friendPostBody: 'Ven a ver su progreso y reacciona.',
     objectiveDoneTitle: '🏆 {name} ha alcanzado su objetivo', objectiveDoneBody: '«{obj}». Ve a darle la enhorabuena.', objectiveDoneBodyNoObj: 'Ve a darle la enhorabuena.',
     friendPostMoreOne: 'Y 1 publicación más de tu círculo.', friendPostMore: 'Y {n} publicaciones más de tu círculo.',
@@ -394,6 +398,7 @@ export const T: Record<Lang, Texts> = {
     commentTitle: '{name} הגיב/ה על {post}', replyTitle: '{name} השיב/ה לך', commentLikeTitle: '{name} אהב/ה את התגובה שלך ❤️',
     congratsTitle: '{name} מברך/ת אותך {emoji}', congratsBody: 'על היעד שעמדת בו: {obj}', congratsBodyNoObj: 'על היעד שעמדת בו.',
     nudgeTitle: '{name} נותן/ת לך דחיפה 💪', nudgeBody: 'עברו כמה ימים בלי אימון. פרסמו את הבא, המעגל מחכה.',
+    nudgeAnsweredTitle: '{name} פרסם/ה אחרי הדחיפה שלך 🔥', nudgeAnsweredBody: 'הדחיפה עבדה. בואו לראות את האימון.',
     friendPostTitleObj: '{name} פרסם/ה: {obj}', friendPostTitle: '{name} פרסם/ה עכשיו', friendPostBody: 'בואו לראות את ההתקדמות ולהגיב.',
     objectiveDoneTitle: '🏆 {name} השיג/ה את היעד', objectiveDoneBody: '"{obj}". לכו להגיד כל הכבוד.', objectiveDoneBodyNoObj: 'לכו להגיד כל הכבוד.',
     friendPostMoreOne: 'ועוד פוסט אחד מהמעגל שלך.', friendPostMore: 'ועוד {n} פוסטים מהמעגל שלך.',

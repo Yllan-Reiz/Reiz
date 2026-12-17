@@ -483,8 +483,14 @@ Deno.serve(async (req) => {
       break;
     case 'nudge':
       // Un ami te relance (fonction nudge_friend, une fois par jour au plus).
+      // Depuis la phase 65, la relance peut porter un message (phrase toute prête ou écrite à la main) : c'est lui qu'on lit.
       title = fill(t.nudgeTitle, { name });
-      body = t.nudgeBody;
+      body = n.preview ? fill(t.quote, { text: clip(n.preview, 120) }) : t.nudgeBody;
+      break;
+    case 'nudge_answered':
+      // Phase 65 : l'ami que tu as relancé vient de poster (dans les 48 heures). Le toucher ouvre sa séance.
+      title = fill(t.nudgeAnsweredTitle, { name });
+      body = t.nudgeAnsweredBody;
       break;
     case 'congrats': {
       // Un ami te félicite pour un objectif tenu (phase 41, fonction congratulate_win, une fois par objectif et par ami).

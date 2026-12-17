@@ -187,7 +187,7 @@ export function familyOf(type: string): NotifFamily | null {
   if (['reaction', 'comment', 'reply', 'comment_like', 'congrats', 'tag_endorse'].includes(type)) return 'reactions';
   if (['friend_post', 'duo_tag', 'at_gym'].includes(type)) return 'posts';
   if (['friend_request', 'friend_accept', 'friend_joined', 'invite_joined'].includes(type)) return 'friends';
-  if (['nudge'].includes(type)) return 'reminders';
+  if (['nudge', 'nudge_answered'].includes(type)) return 'reminders';
   if (['challenge_invite', 'challenge_accept', 'challenge_result'].includes(type)) return 'challenges';
   return null;
 }

@@ -9,10 +9,11 @@ import { GlassCard, ANDROID_BLUR_METHOD } from './GlassSurface';
 import { GlassIconButton } from './ProfileSections';
 import { CachedImage } from './CachedImage';
 import { sendNudge } from './CircleRhythmCard';
+import { NudgeSheet, type NudgeTarget } from './NudgeSheet';
 import type { CircleWeek, WeekRow } from '../lib/circleWeek';
 import { DAY_LETTERS, DAY_LONG, GUTTER } from '../constants';
 import { F, s } from '../styles';
-import { t, tp, formatDate } from '../i18n';
+import { t, tp, formatDate, lang } from '../i18n';
 import { track } from '../lib/track';
 
 // La semaine du cercle (03/12/2026) : la pastille de l'en-tête du fil et le tableau qu'elle ouvre.
@@ -338,7 +339,8 @@ export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek;
   const small = width < 350;
   const todayIdx = 7 - data.daysLeft;
   const [nudged, setNudged] = useState<Set<string>>(new Set());
-  const doNudge = async (r: WeekRow) => { if (await sendNudge(r)) setNudged(prev => new Set(prev).add(r.id)); };
+  // « Relancer » ouvre la fenêtre du message (phase 65) au lieu d'envoyer tout de suite la phrase de toujours.
+  const [nudgeFor, setNudgeFor] = useState<NudgeTarget | null>(null);
   const [open, setOpen] = useState(false);
 
   const arrived = data.rows.filter(r => r.rank !== null);
@@ -347,8 +349,11 @@ export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek;
   const waiting = running.filter(r => !r.me && r.done === 0);
   const fold = waiting.length > 2 && !open;
   const row = (r: WeekRow) => (
-    <Row key={r.id} r={r} me={me} todayIdx={todayIdx} small={small} nudged={nudged.has(r.id)} onNudge={() => doNudge(r)} onOpenProfile={onOpenProfile} />
+    <Row key={r.id} r={r} me={me} todayIdx={todayIdx} small={small} nudged={nudged.has(r.id)} onNudge={() => setNudgeFor(r)} onOpenProfile={onOpenProfile} />
   );
+  // Les trois premiers montent sur le podium ; la liste reprend à la 4e place.
+  const podium = arrived.slice(0, 3);
+  const place = placeLine(data, todayIdx);
   const validatedText = data.validated === 0 ? t('circleWeek.noneYet') : tp('circleWeek.validated', data.validated);
   return (
     <GlassCard radius={28}>
@@ -372,8 +377,17 @@ export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek;
           <View style={{ width: `${Math.round((data.validated / Math.max(1, data.total)) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />
         </View>
 
-        {arrived.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secDone')}</Text>}
-        {arrived.map(row)}
+        {/* Ta place : une phrase pour toi seul, ce que tu as gagné ou ce qu'il te manque. */}
+        {!!place && (
+          <View style={st.place}>
+            <Text style={{ color: '#fff', fontSize: 15, lineHeight: 21, fontFamily: F.extrabold }} maxFontSizeMultiplier={1.2}>{place.title}</Text>
+            {!!place.sub && <Text style={{ color: 'rgba(255,255,255,0.65)', fontSize: 13, lineHeight: 18, fontFamily: F.regular, marginTop: 2 }} maxFontSizeMultiplier={1.2}>{place.sub}</Text>}
+          </View>
+        )}
+
+        {podium.length > 0 && <Podium rows={podium} me={me} todayIdx={todayIdx} onOpenProfile={onOpenProfile} />}
+        {arrived.length > 3 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secDone')}</Text>}
+        {arrived.slice(3).map(row)}
         {arrived.length > 0 && running.length > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />}
         {running.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secRunning')}</Text>}
         {started.map(row)}
@@ -395,7 +409,65 @@ export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek;
           </TouchableOpacity>
         )}
       </View>
+      <NudgeSheet target={nudgeFor} onClose={() => setNudgeFor(null)} onSent={id => setNudged(prev => new Set(prev).add(id))} />
     </GlassCard>
+  );
+}
+
+/** « 1er », « 2e » ; « 1st », « 2nd » ; « 1.º ». */
+function ordinal(n: number) {
+  const l = lang();
+  if (l === 'fr') return n === 1 ? '1er' : `${n}e`;
+  if (l === 'es') return `${n}.º`;
+  const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${tail}`;
+}
+
+/** La phrase de ta place : ta place si ta semaine est validée, sinon ce qu'il te manque pour entrer au classement. */
+function placeLine(data: CircleWeek, todayIdx: number): { title: string; sub?: string } | null {
+  const mine = data.rows.find(r => r.me);
+  if (!mine || mine.quota <= 0) return null;
+  if (mine.rank !== null) return { title: mine.rank === 1 ? t('circleWeek.placeFirst') : t('circleWeek.placeDone', { rank: ordinal(mine.rank) }) };
+  // Un jour ne compte qu'une fois : les jours qui restent, sans aujourd'hui si j'ai déjà posté.
+  const daysOpen = data.daysLeft - (mine.posted[todayIdx] ? 1 : 0);
+  if (mine.left > daysOpen) return { title: t('circleWeek.placeLost') };
+  const next = data.rows.filter(r => r.rank !== null).length + 1;
+  // Le plus proche rival : un ami encore en course à qui il reste autant (ou moins) de séances.
+  const rival = data.rows.find(r => !r.me && r.rank === null && r.done > 0 && r.left <= mine.left);
+  return {
+    title: tp('circleWeek.placeNext', mine.left, { rank: ordinal(next) }),
+    sub: rival ? t('circleWeek.placeRival', { name: rival.full_name.split(' ')[0] }) : undefined,
+  };
+}
+
+/** Le podium des trois premiers à avoir validé leur semaine : 2e, 1er, 3e, comme une vraie marche. */
+function Podium({ rows, me, todayIdx, onOpenProfile }: { rows: WeekRow[]; me: Me; todayIdx: number; onOpenProfile: (id: string) => void }) {
+  const order = [rows[1], rows[0], rows[2]];
+  const step = [40, 58, 28];
+  const face = [52, 64, 52];
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginTop: 4 }} accessibilityRole="summary">
+      {order.map((r, i) => (
+        <View key={r?.id ?? `vide-${i}`} style={{ flex: 1, alignItems: 'center' }}>
+          {r ? (
+            <TouchableOpacity onPress={() => onOpenProfile(r.id)} disabled={r.me} activeOpacity={0.8} style={{ alignItems: 'center' }}
+              accessibilityLabel={`${r.rank}, ${firstName(r)}`}>
+              <View style={[st.podiumFace, r.me && { borderColor: '#fff' }]}>
+                <Face r={r} me={me} size={face[i]} />
+                {r.rank === 1 && <Text style={st.crown} maxFontSizeMultiplier={1}>👑</Text>}
+              </View>
+              <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold, marginTop: 6, maxWidth: 96 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>{firstName(r)}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 11.5, fontFamily: F.regular, marginTop: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.15}>
+                {r.validatedDay === null || r.validatedDay === todayIdx ? t('rhythm.today') : DAY_LONG[r.validatedDay]}
+              </Text>
+            </TouchableOpacity>
+          ) : <View style={{ height: 52 }} />}
+          <View style={[st.step, { height: step[i], marginTop: 8, opacity: r ? 1 : 0.35 }, i === 1 && { backgroundColor: 'rgba(255,255,255,0.22)' }]}>
+            <Text style={{ color: '#fff', fontSize: i === 1 ? 22 : 17, fontFamily: F.black }} maxFontSizeMultiplier={1.1}>{i === 1 ? 1 : i === 0 ? 2 : 3}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -419,6 +491,10 @@ const st = StyleSheet.create({
   tab: { height: 36, alignItems: 'center', justifyContent: 'center' },
   tabText: { color: 'rgba(255,255,255,0.5)', fontSize: 16, lineHeight: 20, fontFamily: F.bold, letterSpacing: -0.2 },
   tabTextOn: { color: '#fff' },
+  place: { marginHorizontal: -16, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: 'rgba(255,255,255,0.09)' },
+  podiumFace: { borderRadius: 40, borderWidth: 2, borderColor: 'transparent' },
+  crown: { position: 'absolute', top: -14, alignSelf: 'center', fontSize: 18 },
+  step: { alignSelf: 'stretch', borderTopLeftRadius: 12, borderTopRightRadius: 12, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
   valid: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   // marginLeft auto : le bouton reste calé à droite même quand le texte gris est masqué (écran de 320 de large).
   nudge: { height: 30, marginLeft: 'auto', paddingHorizontal: 13, borderRadius: 15, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
