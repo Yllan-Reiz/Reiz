@@ -328,6 +328,77 @@ export function CircleWeekBoard({ data, me, onClose, onOpenProfile, onPost }: { 
   );
 }
 
+/**
+ * Le tableau de la semaine posé dans l'onglet Cercle (17/12/2026, FEATURES.circleTab) : la même carte que le tableau
+ * par-dessus le fil, sans calque ni croix. Ceux qui n'ont pas encore posté restent repliés sous une ligne
+ * (« 9 n'ont pas encore posté ») qui les déplie sur place, au lieu d'un deuxième écran à glisser.
+ */
+export function CircleWeekPanel({ data, me, onOpenProfile }: { data: CircleWeek; me: Me; onOpenProfile: (id: string) => void }) {
+  const { width } = useWindowDimensions();
+  const small = width < 350;
+  const todayIdx = 7 - data.daysLeft;
+  const [nudged, setNudged] = useState<Set<string>>(new Set());
+  const doNudge = async (r: WeekRow) => { if (await sendNudge(r)) setNudged(prev => new Set(prev).add(r.id)); };
+  const [open, setOpen] = useState(false);
+
+  const arrived = data.rows.filter(r => r.rank !== null);
+  const running = data.rows.filter(r => r.rank === null);
+  const started = running.filter(r => r.me || r.done > 0);
+  const waiting = running.filter(r => !r.me && r.done === 0);
+  const fold = waiting.length > 2 && !open;
+  const row = (r: WeekRow) => (
+    <Row key={r.id} r={r} me={me} todayIdx={todayIdx} small={small} nudged={nudged.has(r.id)} onNudge={() => doNudge(r)} onOpenProfile={onOpenProfile} />
+  );
+  const validatedText = data.validated === 0 ? t('circleWeek.noneYet') : tp('circleWeek.validated', data.validated);
+  return (
+    <GlassCard radius={28}>
+      <View style={{ padding: 16, gap: 14 }}>
+        <View>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={st.big} maxFontSizeMultiplier={1.15}>
+                {data.validated}<Text style={{ color: 'rgba(255,255,255,0.45)' }}>{` / ${data.total}`}</Text>
+              </Text>
+              {!small && <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{validatedText}</Text>}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name="time-outline" size={15} color="rgba(255,255,255,0.6)" />
+              <Text style={{ color: '#fff', fontSize: 13, lineHeight: 18, fontFamily: F.bold }} maxFontSizeMultiplier={1.2}>{tp('circleWeek.daysLeft', data.daysLeft)}</Text>
+            </View>
+          </View>
+          {small && <Text style={st.bigSub} maxFontSizeMultiplier={1.2}>{validatedText}</Text>}
+        </View>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' }}>
+          <View style={{ width: `${Math.round((data.validated / Math.max(1, data.total)) * 100)}%`, height: 6, borderRadius: 3, backgroundColor: '#fff' }} />
+        </View>
+
+        {arrived.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secDone')}</Text>}
+        {arrived.map(row)}
+        {arrived.length > 0 && running.length > 0 && <View style={{ height: 1, backgroundColor: 'rgba(255,255,255,0.12)' }} />}
+        {running.length > 0 && <Text style={label} maxFontSizeMultiplier={1.2}>{t('circleWeek.secRunning')}</Text>}
+        {started.map(row)}
+        {!fold && waiting.map(row)}
+        {fold && (
+          <TouchableOpacity
+            onPress={() => { Haptics.selectionAsync().catch(() => {}); setOpen(true); track('circle_week_tab', { tab: 'waiting', by: 'unfold', waiting: waiting.length }, 'circle'); }}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 42 }}
+          >
+            <View style={{ flexDirection: 'row' }}>
+              {waiting.slice(0, 3).map((r, i) => (
+                <View key={r.id} style={[st.waitFace, i > 0 && { marginLeft: -12 }]}><Face r={r} me={me} size={30} /></View>
+              ))}
+            </View>
+            <Text style={{ flex: 1, color: 'rgba(255,255,255,0.7)', fontSize: 14, fontFamily: F.semibold }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{tp('circleWeek.notStarted', waiting.length)}</Text>
+            <Ionicons name="chevron-down" size={18} color="rgba(255,255,255,0.5)" />
+          </TouchableOpacity>
+        )}
+      </View>
+    </GlassCard>
+  );
+}
+
 const st = StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5, paddingLeft: 5, paddingRight: 12, minHeight: 36, borderRadius: 18, backgroundColor: '#1e1e1e', borderWidth: 1, borderColor: '#2a2a2a' },
   pillFace: { borderRadius: 14, borderWidth: 1.5, borderColor: '#fff' },

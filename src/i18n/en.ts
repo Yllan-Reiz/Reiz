@@ -974,6 +974,13 @@ export const en: Dict = {
     allGood: 'Everyone is on track 🔥',
   },
   // The circle's week (03/12/2026): the pill in the feed header and the week board.
+  // L'onglet Cercle (17/12/2026), à la place de l'onglet Objectifs.
+  circleTab: {
+    kicker: "YOUR CIRCLE",
+    title: "Your circle",
+    emptyTitle: "Your circle is still empty",
+    emptyText: "Add your friends: every week you'll see who kept their rhythm, who's still going, and who to nudge.",
+  },
   circleWeek: {
     pillA11y: "The circle's week: {done} of {total} have completed their week. Open the board",
     weekOf: 'WEEK OF {date}',
@@ -1554,6 +1561,7 @@ export const en: Dict = {
   nav: {
     home: "Home",
     objectives: "Goals",
+    circle: "Circle",
     friends: "Friends",
     profile: "Profile",
     post: "Post a session",

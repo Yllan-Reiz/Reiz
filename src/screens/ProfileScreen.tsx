@@ -471,13 +471,20 @@ export function ProfileScreen({ onClose, streak, onCreateObjective, onViewProfil
                 <Text style={s.emptyStateTitle}>{t('profile.firstObjTitle')}</Text>
                 <Text style={s.emptyStateText}>{t('profile.firstObjText')}</Text>
                 <TouchableOpacity style={s.emptyStateBtn} onPress={onCreateObjective}>
-                  <Text style={s.emptyStateBtnText}>{t('profile.goToObjectives')}</Text>
+                  <Text style={s.emptyStateBtnText}>{FEATURES.circleTab ? t('main.addObjective') : t('profile.goToObjectives')}</Text>
                 </TouchableOpacity>
               </View>
             ) : (
               <>
                 {ongoing.length > 0 && <SectionHeader title={t('profile.ongoing')} count={ongoing.length} style={{ paddingHorizontal: GUTTER }} />}
                 <GoalCards items={ongoing} activity={activityByObj} onPress={openObjectiveMenu} />
+                {/* Onglet Cercle (FEATURES.circleTab) : plus d'onglet Objectifs, on en crée un nouveau d'ici. */}
+                {FEATURES.circleTab && (
+                  <TouchableOpacity onPress={onCreateObjective} activeOpacity={0.85} accessibilityRole="button"
+                    style={{ alignSelf: 'center', marginTop: ongoing.length > 0 ? -22 : 0, marginBottom: 18, zIndex: 2, elevation: 2, height: 40, paddingHorizontal: 18, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: '#fff', fontSize: 14, fontFamily: F.bold }} maxFontSizeMultiplier={1.2}>{t('main.addObjective')}</Text>
+                  </TouchableOpacity>
+                )}
                 <AchievedList items={achieved} onOpen={FEATURES.journeyEverywhere ? o => setJourneyId(o.id) : undefined} />
                 {journeyId && <JourneyModal objectiveId={journeyId} own={true} ownerName={undefined} from="profile" onClose={() => setJourneyId(null)} />}
               </>

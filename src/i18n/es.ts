@@ -974,6 +974,13 @@ export const es: Dict = {
     allGood: 'Todo el mundo va a buen ritmo 🔥',
   },
   // La semana del círculo (03/12/2026): la pastilla del encabezado del feed y el tablero de la semana.
+  // L'onglet Cercle (17/12/2026), à la place de l'onglet Objectifs.
+  circleTab: {
+    kicker: "TU CÍRCULO",
+    title: "Tu círculo",
+    emptyTitle: "Tu círculo aún está vacío",
+    emptyText: "Añade a tus amigos: cada semana verás quién cumplió su ritmo, quién sigue en carrera y a quién animar.",
+  },
   circleWeek: {
     pillA11y: 'La semana del círculo: {done} de {total} han completado su semana. Abrir el tablero',
     weekOf: 'SEMANA DEL {date}',
@@ -1554,6 +1561,7 @@ export const es: Dict = {
   nav: {
     home: "Inicio",
     objectives: "Objetivos",
+    circle: "Círculo",
     friends: "Amigos",
     profile: "Perfil",
     post: "Publicar una sesión",

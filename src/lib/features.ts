@@ -180,6 +180,11 @@ export const FEATURES = {
   //  avant, pour afficher la séance en haut. À `false` : l'ancien échange d'écrans, code intact.
   //  ANDROID : coupée tant qu'elle n'y a pas été essayée (même règle que smoothNav).
   postLayer: Platform.OS !== 'android',
+  /** L'onglet Cercle (17/12/2026, demande de Yllan) à la place de l'onglet Objectifs, que presque personne n'ouvrait :
+   *  le défi en cours et la semaine du cercle (ouverte à tous avec lui). Les objectifs passent sur le profil
+   *  (bouton « Nouvel objectif »). À `false` : l'onglet Objectifs revient, code intact (components/ObjectivesTab.tsx).
+   *  ANDROID : coupé tant qu'il n'y a pas été essayé (même règle que smoothNav). */
+  circleTab: Platform.OS !== 'android',
 
   // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
   // story » d'avant, tel quel.

@@ -975,6 +975,13 @@ export const fr = {
     allGood: 'Tout le monde est en rythme 🔥',
   },
   // La semaine du cercle (03/12/2026) : la pastille de l'en-tête du fil et le tableau de la semaine.
+  // L'onglet Cercle (17/12/2026), à la place de l'onglet Objectifs.
+  circleTab: {
+    kicker: "TON CERCLE",
+    title: "Ton cercle",
+    emptyTitle: "Ton cercle est encore vide",
+    emptyText: "Ajoute tes amis : chaque semaine, tu verras qui a tenu son rythme, qui est en course, et qui relancer.",
+  },
   circleWeek: {
     pillA11y: 'La semaine du cercle : {done} sur {total} ont validé leur semaine. Ouvrir le tableau',
     weekOf: 'SEMAINE DU {date}',
@@ -1557,6 +1564,7 @@ export const fr = {
   nav: {
     home: "Accueil",
     objectives: "Objectifs",
+    circle: "Cercle",
     friends: "Amis",
     profile: "Profil",
     post: "Poster une séance",

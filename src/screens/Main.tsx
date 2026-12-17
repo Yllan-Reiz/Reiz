@@ -49,6 +49,7 @@ import { attachDuoNames, attachReactors, deleteObjective, POST_SELECT } from '..
 import { validatedDuoIds, answeredDuoIds } from '../lib/duo';
 import { ObjectiveEditSheet } from '../components/ObjectiveEditSheet';
 import { ObjectivesTab } from '../components/ObjectivesTab';
+import { CircleTab } from '../components/CircleTab';
 import { useCloseCircle } from '../lib/closeCircle';
 import { t, unitLabel, dirIcon, isRTL } from '../i18n';
 import { FEATURES, DISCOVER_MAX_FRIENDS, circleWeekOn } from '../lib/features';
@@ -267,7 +268,11 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   const [myUsername, setMyUsername] = useState<string | null>(null);
   const [myName, setMyName] = useState<string | null>(null);
   const [circleWeek, setCircleWeek] = useState<CircleWeek | null>(null);
-  const weekOn = circleWeekOn(myUsername);
+  // Onglet Cercle (FEATURES.circleTab) : la semaine du cercle s'ouvre à tous, c'est le cœur de l'onglet.
+  const circleTab = FEATURES.circleTab;
+  const weekOn = circleTab || circleWeekOn(myUsername);
+  // La semaine a été lue au moins une fois (réussie ou non) : l'onglet sait s'il doit attendre ou dire « vide ».
+  const [weekTried, setWeekTried] = useState(false);
   // La pastille s'affiche : il y a au moins un ami dans la semaine. Sert aussi à retirer la carte jumelle de l'Activité.
   const weekPill = weekOn && !!circleWeek && circleWeek.total >= 2;
   const weekForced = useRef(0);
@@ -282,9 +287,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     const force = winsKey !== weekForced.current || (weekAsk !== 0 && weekAsk !== weekAsked.current);
     weekForced.current = winsKey;
     weekAsked.current = weekAsk;
-    loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(d); }).catch(() => {});
+    loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(d); }).catch(() => {}).finally(() => { if (alive) setWeekTried(true); });
     return () => { alive = false; };
-  }, [weekOn, userId, winsKey, feedFocusKey, week?.done, weekAsk]);
+  }, [weekOn, userId, winsKey, feedFocusKey, week?.done, weekAsk, circleTab && tab === 'circle']);
   // Le défi : relu à chaque retour sur le fil, au « tirer pour actualiser » et quand ma semaine avance (je viens de
   // poster). Rien pour qui n'est dans aucun groupe d'un défi : la carte n'existe pas.
   useEffect(() => {
@@ -303,6 +308,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     setShowChallenge(true);
   }, [challengeAsk, challenge]);
   useEffect(() => {
+    // Onglet Cercle : la notification du bilan ouvre l'onglet, sans attendre la lecture de la semaine.
+    if (weekAsk && circleTab) { setWeekAsk(0); setTab('circle'); return; }
     if (!weekAsk || !weekPill || !circleWeek) return;
     setWeekAsk(0);
     // Semaine arrivée trop tard (réseau lent), ou parti ailleurs entre-temps : on n'ouvre rien par surprise.
@@ -653,7 +660,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   const rightPillAnim = useRef(new Animated.Value(0)).current;  // 0=friends, 1=profile
   const [leftPillWidth, setLeftPillWidth] = useState(0);
   const [rightPillWidth, setRightPillWidth] = useState(0);
-  const isLeftActive = tab === 'feed' || tab === 'objectives';
+  const isLeftActive = tab === 'feed' || tab === 'objectives' || tab === 'circle';
   const isRightActive = tab === 'friends' || tab === 'profile';
 
   // Fondu-montée du contenu à chaque changement d'onglet : sans ça, l'écran
@@ -900,6 +907,11 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
   // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.
   seenTabs.add(tab);
+  // Onglet Cercle : l'onglet Objectifs n'existe plus, ce qui y menait (widget, notification « Nouvel objectif »)
+  // arrive sur le profil, où sont maintenant les objectifs.
+  useEffect(() => { if (circleTab && tab === 'objectives') setTab('profile'); }, [circleTab, tab]);
+  // Chaque onglet ouvert est compté (17/12/2026) : avant, rien ne disait combien de gens allaient dans chacun.
+  useEffect(() => { track('tab_open', { tab }, tab); }, [tab]);
   const tabMounted = (name: string) => (layered ? seenTabs.has(name) : tab === name);
   // Un onglet est « actif » s'il est à l'écran et que rien ne le recouvre (ni profil, ni Activité).
   const tabActive = (name: string) => tab === name && !profileOpen && !showActivity && !showWeekBoard && !showChallenge;
@@ -979,7 +991,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
             <CircleWeekPill
               data={circleWeek}
               me={{ name: myName, avatar: myAvatar }}
-              onPress={() => { track('circle_week_open', { validated: circleWeek.validated, total: circleWeek.total, days_left: circleWeek.daysLeft, from: 'pill' }, 'feed'); setShowWeekBoard(true); }}
+              onPress={() => { track('circle_week_open', { validated: circleWeek.validated, total: circleWeek.total, days_left: circleWeek.daysLeft, from: 'pill' }, 'feed'); if (circleTab) setTab('circle'); else setShowWeekBoard(true); }}
             />
           )}
           <TouchableOpacity
@@ -1091,6 +1103,25 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
         </Pane>
       )}
 
+      {circleTab && tabMounted('circle') && (
+        <Pane shown={tab === 'circle'} active={tabActive('circle')}>
+          <CircleTab
+            data={circleWeek}
+            loading={!weekTried}
+            me={{ name: myName, avatar: myAvatar }}
+            userId={userId}
+            friendCount={friendCount}
+            challenge={challenge}
+            onOpenChallenge={() => { track('promo_challenge_open', { from: 'circle_tab', state: challenge?.state ?? null, week: challenge?.week ?? null }, 'circle'); setShowChallenge(true); }}
+            onOpenProfile={openProfile}
+            onPost={() => onPost({ from: 'circle_tab' })}
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            bottomPad={bottomPad}
+          />
+        </Pane>
+      )}
+
       {tabMounted('objectives') && (
         <Pane shown={tab === 'objectives'} active={tabActive('objectives')}>
         {loadingObj ? (
@@ -1195,7 +1226,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
           onViewProfile={openProfile}
           onClose={() => setTab('feed')}
           streak={streak}
-          onCreateObjective={() => setTab('objectives')}
+          onCreateObjective={() => (circleTab ? openCreate() : setTab('objectives'))}
           // Mes objectifs ont changé dans l'onglet Objectifs : le profil, resté monté, se relit à son retour.
           // Une empreinte (pas le tableau lui-même) : relire les mêmes objectifs ne recharge plus tout le profil.
           syncKey={layered ? objectivesSig : undefined}
@@ -1213,11 +1244,13 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
             visible={isLeftActive && leftPillWidth > 0}
             pillWidth={leftPillWidth}
             anim={leftPillAnim}
-            icon={tab === 'feed' ? 'home' : 'apps'}
-            label={tab === 'feed' ? t('nav.home') : t('nav.objectives')}
+            icon={tab === 'feed' ? 'home' : circleTab ? 'podium' : 'apps'}
+            label={tab === 'feed' ? t('nav.home') : circleTab ? t('nav.circle') : t('nav.objectives')}
           />
           <NavTab icon="home" label={t('nav.home')} active={tab === 'feed'} onPress={() => (tab === 'feed' ? feedRef.current?.scrollToOffset({ offset: 0, animated: true }) : setTab('feed'))} />
-          <NavTab icon="apps" label={t('nav.objectives')} active={tab === 'objectives'} onPress={() => setTab('objectives')} />
+          {circleTab
+            ? <NavTab icon="podium" label={t('nav.circle')} active={tab === 'circle'} onPress={() => setTab('circle')} />
+            : <NavTab icon="apps" label={t('nav.objectives')} active={tab === 'objectives'} onPress={() => setTab('objectives')} />}
         </View>
 
         {/* === Bouton + central, isolé === */}
