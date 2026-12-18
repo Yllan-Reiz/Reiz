@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { memo, useState, useEffect, useRef } from 'react';
 import { usePioneer } from '../lib/pioneers';
 import { View, Text, TouchableOpacity, ScrollView, Animated, TextInput, Alert, ActivityIndicator, RefreshControl, Modal, useWindowDimensions, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,7 +49,7 @@ type ProfileSnapshot = {
   posts: Update[];
 };
 
-export function ProfileScreen({ circleTab = false, onClose, streak, onCreateObjective, onViewProfile, syncKey, onObjectivesChanged }: {
+function ProfileScreenImpl({ circleTab = false, onClose, streak, onCreateObjective, onViewProfile, syncKey, onObjectivesChanged }: {
   onClose: () => void;
   streak: number;
   onCreateObjective: () => void;
@@ -568,3 +568,7 @@ export function ProfileScreen({ circleTab = false, onClose, streak, onCreateObje
     </View>
   );
 }
+
+// Mémorisé (18/12/2026) : Main se redessine à chaque onglet changé ou fenêtre ouverte ; cet onglet, gardé monté,
+// ne se redessine plus que si ce qu'il reçoit a vraiment changé (Main lui passe des fonctions stables).
+export const ProfileScreen = memo(ProfileScreenImpl);

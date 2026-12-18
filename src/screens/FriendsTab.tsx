@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { seedPerson } from '../lib/people';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, TouchableOpacity, ScrollView, TextInput, Image, Alert, ActivityIndicator, RefreshControl, Share } from 'react-native';
@@ -39,7 +39,7 @@ function SuggestAvatar({ url, name }: { url?: string | null; name: string }) {
     : <View style={s.suggestAv}><Text style={s.suggestAvText}>{name.charAt(0).toUpperCase()}</Text></View>;
 }
 
-export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
+function FriendsTabImpl({ onViewProfile, onPendingCount, syncKey }: {
   onViewProfile: (userId: string) => void;
   onPendingCount?: (n: number) => void;
   /** Navigation fluide : change quand une amitié a bougé ailleurs (demande acceptée dans le fil, ajout depuis un profil). */
@@ -723,3 +723,7 @@ export function FriendsTab({ onViewProfile, onPendingCount, syncKey }: {
     </ScrollView>
   );
 }
+
+// Mémorisé (18/12/2026) : Main se redessine à chaque onglet changé ou fenêtre ouverte ; cet onglet, gardé monté,
+// ne se redessine plus que si ce qu'il reçoit a vraiment changé (Main lui passe des fonctions stables).
+export const FriendsTab = memo(FriendsTabImpl);

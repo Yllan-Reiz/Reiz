@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback, startTransition } from 'react';
+import { ProfileLayers, ProfileLayersHandle } from '../components/ProfileLayers';
 import { loadPostFriends } from '../lib/postFriends';
 import { View, Text, TouchableOpacity, ScrollView, FlatList, Image, Alert, ActivityIndicator, Animated, Easing, Pressable, RefreshControl, StyleSheet, Platform, AppState, Keyboard, BackHandler } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -192,25 +193,47 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   const streak = week?.weeks ?? 0;
   // Pile de profils ouverts : depuis le profil d'un ami, on peut ouvrir celui
   // d'un de ses amis, et « retour » revient au précédent.
+  // Ancienne navigation seulement (FEATURES.smoothNav éteint) : la pile des profils. Avec la navigation fluide, elle
+  // vit dans ProfileLayers (18/12/2026) : ouvrir un ami ne redessine plus Main, qui apprend après coup combien de
+  // profils sont ouverts (profileDepth), pour mettre le fil en pause.
   const [profileStack, setProfileStack] = useState<string[]>([]);
+  const layersRef = useRef<ProfileLayersHandle>(null);
+  const [profileDepth, setProfileDepth] = useState(0);
+  const onProfileDepth = useCallback((n: number) => startTransition(() => setProfileDepth(n)), []);
+  const clearProfiles = () => { layersRef.current?.clear(); setProfileStack([]); };
   const viewingFriendId = profileStack.length ? profileStack[profileStack.length - 1] : null;
   // Navigation fluide (30/11/2026, FEATURES.smoothNav) : les profils s'ouvrent en calque par-dessus cette page, qui
   // reste montée dessous, et les onglets déjà visités restent en mémoire. À `false`, tout ce qui suit redevient
   // l'ancien code : un profil remplace la page, un onglet est démonté dès qu'on le quitte.
   const layered = FEATURES.smoothNav;
   const openProfile = (id: string) => {
-    if (id === userId) { setProfileStack([]); setShowActivity(false); setTab('profile'); return; }
+    if (id === userId) { clearProfiles(); setShowActivity(false); setTab('profile'); return; }
     // La page reste montée dessous : sans ça, le champ de recherche des Amis garderait le clavier par-dessus le profil.
-    if (layered) Keyboard.dismiss();
-    // Deux appuis rapides sur la même personne n'empilent pas deux fois son profil.
-    setProfileStack(st => (layered && st[st.length - 1] === id ? st : [...st, id]));
+    if (layered) { Keyboard.dismiss(); layersRef.current?.push(id); return; }
+    setProfileStack(st => [...st, id]);
   };
   // Un profil est ouvert en calque : la page dessous est recouverte (ses vidéos et animations s'arrêtent).
   // Publier ouvert par-dessus (postLayer) compte comme un calque : vidéos arrêtées, fenêtres automatiques en attente.
-  const profileOpen = (layered && profileStack.length > 0) || covered;
+  const profileOpen = (layered && profileDepth > 0) || covered;
   // Une amitié a bougé ailleurs que dans l'onglet Amis (demande acceptée dans le fil, ajout depuis un profil) :
   // l'onglet, resté monté, se relit à son prochain retour à l'écran.
   const [relationTick, setRelationTick] = useState(0);
+  // Fonctions stables pour ProfileLayers (mémorisé) : elles appellent toujours la dernière version de Main, sans
+  // que la pile des profils ait à se redessiner quand Main se redessine.
+  const latestNav = useRef({ openProfile, onPost, relationChanged: () => {} });
+  latestNav.current = {
+    openProfile,
+    onPost,
+    relationChanged: () => { setRelationTick(k => k + 1); fetchPendingCount(); if (userId) loadFeedPage(0, userId, true); },
+  };
+  const stableOpenProfile = useCallback((id: string) => latestNav.current.openProfile(id), []);
+  const stableDuo = useCallback((friendId: string) => latestNav.current.onPost({ duoWith: friendId }), []);
+  const stableRelationChanged = useCallback(() => latestNav.current.relationChanged(), []);
+  // Même principe pour les onglets mémorisés (Cercle, Amis, Profil) : remplies plus bas, une fois les fonctions
+  // de Main définies.
+  const latestTabs = useRef<Record<string, (...a: any[]) => void>>({});
+  const tabFn = useRef<Record<string, (...a: any[]) => void>>({}).current;
+  const stableTab = (key: string) => (tabFn[key] ||= (...a: any[]) => latestTabs.current[key]?.(...a));
   // Onglets déjà ouverts une fois : ils restent montés, cachés quand ce n'est pas le leur.
   const seenTabs = useRef(new Set<string>(['feed'])).current;
   // Dernier état connu des cartes du haut du fil (mémoire du téléphone), lu en même temps que le fil mémorisé.
@@ -267,6 +290,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   // quand ma propre semaine avance ; le geste « tirer pour actualiser » (winsKey) relit aussi les séances des amis.
   const [myUsername, setMyUsername] = useState<string | null>(null);
   const [myName, setMyName] = useState<string | null>(null);
+  const meCard = useMemo(() => ({ name: myName, avatar: myAvatar }), [myName, myAvatar]);
   const [circleWeek, setCircleWeek] = useState<CircleWeek | null>(null);
   // Onglet Cercle (FEATURES.circleTab) : la semaine du cercle s'ouvre à tous, c'est le cœur de l'onglet.
   const circleTab = circleTabOn(myUsername);
@@ -781,13 +805,13 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     if (navIntent.startsWith('profile:')) {
       setShowActivity(false); setShowWeekBoard(false); setShowChallenge(false);
       setTab('feed');
-      setProfileStack([]);
+      clearProfiles();
       const id = navIntent.slice('profile:'.length);
       if (id) openProfile(id);
       onNavIntentHandled?.();
       return;
     }
-    setProfileStack([]);
+    clearProfiles();
     // Les nouveaux push envoient « activity » : on ouvre directement le fil d'activité.
     const activityIntent = navIntent === 'activity' || navIntent.startsWith('activity:');
     setShowActivity(activityIntent);
@@ -907,13 +931,13 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (covered) return false; // l'écran Publier par-dessus gère son retour
       if (showWeekBoard || showChallenge) return false;
-      if (profileStack.length > 0) { setProfileStack(st => st.slice(0, -1)); return true; }
+      if (layered ? layersRef.current?.pop() : profileStack.length > 0 && (setProfileStack(st => st.slice(0, -1)), true)) return true;
       if (showActivity) { setShowActivity(false); setUnreadCount(0); setAppBadge(0); return true; }
       if (tab !== 'feed') { setTab('feed'); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [profileStack.length, showActivity, tab, showWeekBoard, showChallenge, covered]);
+  }, [profileStack.length, profileDepth, showActivity, tab, showWeekBoard, showChallenge, covered]);
 
   // Onglet Cercle : l'onglet Objectifs n'existe plus, ce qui y menait (widget, notification « Nouvel objectif »)
   // arrive sur le profil, où sont maintenant les objectifs.
@@ -922,6 +946,14 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   useEffect(() => { if (myUsername !== null && !circleTab) wantCircle.current = false; }, [myUsername, circleTab]);
   // Chaque onglet ouvert est compté (17/12/2026) : avant, rien ne disait combien de gens allaient dans chacun.
   useEffect(() => { track('tab_open', { tab }, tab); }, [tab]);
+  latestTabs.current = {
+    circleChallenge: () => { track('promo_challenge_open', { from: 'circle_tab', state: challenge?.state ?? null, week: challenge?.week ?? null }, 'circle'); setShowChallenge(true); },
+    circlePost: () => onPost({ from: 'circle_tab' }),
+    refresh: onRefresh,
+    profileClose: () => setTab('feed'),
+    profileCreate: () => (circleTab ? openCreate() : setTab('objectives')),
+    profileObjChanged: () => { fetchObjectives(true); if (userId) loadFeedPage(0, userId, true); },
+  };
   if (!layered && viewingFriendId) return <FriendProfileScreen key={viewingFriendId} userId={viewingFriendId} onClose={() => setProfileStack(st => st.slice(0, -1))} onOpenProfile={openProfile} onDuo={(id) => onPost({ duoWith: id })} />;
   // Onglets gardés montés : celui qu'on ouvre est noté ici, il ne sera plus démonté.
   seenTabs.add(tab);
@@ -1121,15 +1153,15 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
           <CircleTab
             data={circleWeek}
             loading={!weekTried}
-            me={{ name: myName, avatar: myAvatar }}
+            me={meCard}
             userId={userId}
             friendCount={friendCount}
             challenge={challenge}
-            onOpenChallenge={() => { track('promo_challenge_open', { from: 'circle_tab', state: challenge?.state ?? null, week: challenge?.week ?? null }, 'circle'); setShowChallenge(true); }}
-            onOpenProfile={openProfile}
-            onPost={() => onPost({ from: 'circle_tab' })}
+            onOpenChallenge={stableTab('circleChallenge')}
+            onOpenProfile={stableOpenProfile}
+            onPost={stableTab('circlePost')}
             refreshing={refreshing}
-            onRefresh={onRefresh}
+            onRefresh={stableTab('refresh')}
             bottomPad={bottomPad}
           />
         </Pane>
@@ -1229,7 +1261,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
       {tabMounted('friends') && (
         <Pane shown={tab === 'friends'} active={tabActive('friends')}>
           {/* `syncKey` : le nombre d'amis ou une amitié a bougé ailleurs, l'onglet se relit à son retour à l'écran. */}
-          <FriendsTab onViewProfile={openProfile} onPendingCount={setPendingCount} syncKey={layered ? `${friendCount}:${relationTick}` : undefined} />
+          <FriendsTab onViewProfile={stableOpenProfile} onPendingCount={setPendingCount} syncKey={layered ? `${friendCount}:${relationTick}` : undefined} />
         </Pane>
       )}
 
@@ -1237,14 +1269,14 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
         <Pane shown={tab === 'profile'} active={tabActive('profile')}>
         <ProfileScreen
           circleTab={circleTab}
-          onViewProfile={openProfile}
-          onClose={() => setTab('feed')}
+          onViewProfile={stableOpenProfile}
+          onClose={stableTab('profileClose')}
           streak={streak}
-          onCreateObjective={() => (circleTab ? openCreate() : setTab('objectives'))}
+          onCreateObjective={stableTab('profileCreate')}
           // Mes objectifs ont changé dans l'onglet Objectifs : le profil, resté monté, se relit à son retour.
           // Une empreinte (pas le tableau lui-même) : relire les mêmes objectifs ne recharge plus tout le profil.
           syncKey={layered ? objectivesSig : undefined}
-          onObjectivesChanged={() => { fetchObjectives(true); if (userId) loadFeedPage(0, userId, true); }}
+          onObjectivesChanged={stableTab('profileObjChanged')}
         />
         </Pane>
       )}
@@ -1293,26 +1325,9 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
       )}
       {/* Navigation fluide : les profils en calque, par-dessus tout le reste (Activité comprise). Toute la pile reste
           montée : en revenant du profil d'un ami d'ami, on retrouve le premier profil là où on l'avait laissé. */}
-      {layered && profileStack.map((id, i) => {
-        const top = i === profileStack.length - 1;
-        return (
-          <Layer key={`${i}:${id}`} active={top}>
-            <FriendProfileScreen
-              userId={id}
-              onClose={() => setProfileStack(st => st.slice(0, i))}
-              onOpenProfile={openProfile}
-              onDuo={(friendId) => onPost({ duoWith: friendId })}
-              // Accepter, bloquer, retirer depuis un profil : l'onglet Amis, la pastille des demandes, la carte
-              // « veut te rejoindre » et le fil (posts d'une personne bloquée, d'un nouvel ami) se remettent à jour.
-              onRelationChanged={() => {
-                setRelationTick(k => k + 1);
-                fetchPendingCount();
-                if (userId) loadFeedPage(0, userId, true);
-              }}
-            />
-          </Layer>
-        );
-      })}
+      {layered && (
+        <ProfileLayers ref={layersRef} onDepth={onProfileDepth} onOpenProfile={stableOpenProfile} onDuo={stableDuo} onRelationChanged={stableRelationChanged} />
+      )}
     </View>
   );
 }

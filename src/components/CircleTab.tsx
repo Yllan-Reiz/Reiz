@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { View, Text, ScrollView, RefreshControl, ActivityIndicator, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,7 +19,7 @@ import { track } from '../lib/track';
 
 type Me = { name: string | null; avatar: string | null };
 
-export function CircleTab({ data, loading, me, userId, friendCount, challenge, onOpenChallenge, onOpenProfile, refreshing, onRefresh, bottomPad }: {
+function CircleTabImpl({ data, loading, me, userId, friendCount, challenge, onOpenChallenge, onOpenProfile, refreshing, onRefresh, bottomPad }: {
   data: CircleWeek | null;
   loading: boolean;
   me: Me;
@@ -152,3 +152,7 @@ const st = StyleSheet.create({
   tabText: { color: 'rgba(255,255,255,0.5)', fontSize: 16, lineHeight: 20, fontFamily: F.bold, letterSpacing: -0.2 },
   tabTextOn: { color: '#fff' },
 });
+
+// Mémorisé (18/12/2026) : Main se redessine à chaque onglet changé ou fenêtre ouverte ; cet onglet, gardé monté,
+// ne se redessine plus que si ce qu'il reçoit a vraiment changé (Main lui passe des fonctions stables).
+export const CircleTab = memo(CircleTabImpl);
