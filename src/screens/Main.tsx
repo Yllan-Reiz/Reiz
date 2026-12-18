@@ -133,6 +133,9 @@ function PostButton({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** Même contenu : on garde l'ancien objet, pour que ce qui l'affiche (onglet mémorisé) ne se redessine pas. */
+const sameJSON = (a: unknown, b: unknown) => { try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; } };
+
 export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered = false }: {
   // duoWith : ouvre la publication avec cet ami déjà identifié (réponse à un duo).
   onPost: (opts?: { duoWith?: string; from?: string }) => void;
@@ -247,6 +250,8 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
   // Le défi des promos (FEATURES.promoChallenge, 11/12/2026) : sa carte en haut du fil, son classement par-dessus.
   // Gardé en mémoire puis sur le téléphone : la carte est là dès l'ouverture, au lieu d'arriver après les posts.
   const [challenge, setChallengeRaw] = useState<Challenge | null>(() => memoGet<Challenge | null>('challenge'));
+  const challengeRef = useRef(challenge);
+  challengeRef.current = challenge;
   const setChallenge = (c: Challenge | null) => { memoSet('challenge', c); cacheSet('challenge', c); setChallengeRaw(c); };
   const [showChallenge, setShowChallenge] = useState(false);
   // Notification du défi (dimanche 19 h, data.type « promo_challenge ») touchée : l'heure de l'appui. Le classement
@@ -313,7 +318,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     const force = winsKey !== weekForced.current || (weekAsk !== 0 && weekAsk !== weekAsked.current);
     weekForced.current = winsKey;
     weekAsked.current = weekAsk;
-    loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(d); }).catch(() => {}).finally(() => { if (alive) setWeekTried(true); });
+    loadCircleWeek(userId, force).then(d => { if (alive && d) setCircleWeek(prev => (sameJSON(prev, d) ? prev : d)); }).catch(() => {}).finally(() => { if (alive) setWeekTried(true); });
     return () => { alive = false; };
   }, [weekOn, userId, winsKey, feedFocusKey, week?.done, weekAsk, circleTab && tab === 'circle']);
   // Le défi : relu à chaque retour sur le fil, au « tirer pour actualiser » et quand ma semaine avance (je viens de
@@ -322,7 +327,7 @@ export function Main({ onPost, navIntent, onNavIntentHandled, postedAt, covered 
     if (!FEATURES.promoChallenge || !userId) return;
     let alive = true;
     if (memoGet('challenge') == null) cacheGet<Challenge | null>('challenge', 7 * 24 * 3600 * 1000).then(c => { if (alive && c && memoGet('challenge') == null) setChallengeRaw(c); });
-    loadChallenge().then(d => { if (alive) setChallenge(d); }).catch(() => {});
+    loadChallenge().then(d => { if (alive && !sameJSON(challengeRef.current, d)) setChallenge(d); }).catch(() => {});
     return () => { alive = false; };
   }, [userId, winsKey, feedFocusKey, week?.done, challengeAsk]);
   useEffect(() => {

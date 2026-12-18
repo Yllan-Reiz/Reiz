@@ -120,20 +120,19 @@ function ProfileScreenImpl({ circleTab = false, onClose, streak, onCreateObjecti
   // position et ne repasse plus par l'affichage « mémoire puis réseau ». Au retour à l'écran, une mise à jour
   // discrète (sans roue) : au plus une toutes les 20 secondes, ou tout de suite si mes objectifs ont bougé ailleurs.
   // Interrupteur éteint : `active` vaut toujours vrai, cet effet ne fait jamais rien.
-  const active = useScreenActive();
-  const wasActive = useRef(active);
+  // 18/12/2026 : ce « retour à l'écran » est guetté par le petit WhenBack (plus bas, dans le rendu), pas ici. Lu
+  // ici, le contexte redessinait tout le profil (~60 ms) à chaque fois qu'on le quittait ou qu'on y revenait.
   const lastLoad = useRef(0);
   const seenSync = useRef(syncKey);
-  useEffect(() => {
-    const back = active && !wasActive.current;
-    wasActive.current = active;
+  const onBack = useRef(() => {});
+  onBack.current = () => {
     // Nom ou bio en cours de saisie : on ne recharge pas, la lecture écraserait ce qui est tapé.
-    if (!back || editingName || editingBio) return;
+    if (editingName || editingBio) return;
     const moved = seenSync.current !== syncKey;
     if (!moved && Date.now() - lastLoad.current < 20 * 1000) return;
     loadProfile(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
+  };
+  const whenBack = useRef(() => onBack.current()).current;
 
   const loadProfile = async (silent = false) => {
     lastLoad.current = Date.now();
@@ -368,6 +367,7 @@ function ProfileScreenImpl({ circleTab = false, onClose, streak, onCreateObjecti
 
   return (
     <View style={s.container}>
+      <WhenBack onBack={whenBack} />
       {!loading && <ProfileBackdrop avatarUrl={avatarUrl} scrollY={scrollY} height={heroH} />}
       {loading ? (
         <View style={{ flex: 1, paddingTop: insets.top + 54 }}><ProfileSkeleton /></View>
@@ -572,3 +572,16 @@ function ProfileScreenImpl({ circleTab = false, onClose, streak, onCreateObjecti
 // Mémorisé (18/12/2026) : Main se redessine à chaque onglet changé ou fenêtre ouverte ; cet onglet, gardé monté,
 // ne se redessine plus que si ce qu'il reçoit a vraiment changé (Main lui passe des fonctions stables).
 export const ProfileScreen = memo(ProfileScreenImpl);
+
+/** Guette le retour à l'écran (onglet gardé monté) sans faire redessiner le profil autour : seul ce composant vide
+ *  lit le contexte. */
+function WhenBack({ onBack }: { onBack: () => void }) {
+  const active = useScreenActive();
+  const was = useRef(active);
+  useEffect(() => {
+    const back = active && !was.current;
+    was.current = active;
+    if (back) onBack();
+  }, [active, onBack]);
+  return null;
+}
