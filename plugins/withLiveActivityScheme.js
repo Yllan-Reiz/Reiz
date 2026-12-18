@@ -15,6 +15,7 @@ const plist = require('@expo/plist').default;
 
 const OWN_FILES = ['LiveActivityWidget.swift', 'View+applyWidgetURL.swift', 'LiveActivityWidgetBundle.swift'];
 const GROUP = 'group.com.yllan.reiz';
+const WIDGET_FONTS = ['Inter_600SemiBold', 'Inter_700Bold', 'Inter_800ExtraBold', 'Inter_900Black'];
 
 module.exports = function withLiveActivityScheme(config) {
   // Même étape que la copie des fichiers de l'extension par expo-live-activity (projet Xcode). Placé AVANT
@@ -54,15 +55,35 @@ module.exports = function withLiveActivityScheme(config) {
       images: [{ idiom: 'universal', filename: 'reiz-mot.png' }],
       info: { author: 'xcode', version: 1 },
     }, null, 2));
-    for (const font of ['Inter_600SemiBold', 'Inter_700Bold', 'Inter_800ExtraBold', 'Inter_900Black']) {
-      const set = path.join(assets, `${font}.dataset`);
-      fs.mkdirSync(set, { recursive: true });
-      fs.copyFileSync(path.join(cfg.modRequest.projectRoot, 'plugins', 'widget-flamme', 'polices', `${font}.ttf`), path.join(set, `${font}.ttf`));
-      fs.writeFileSync(path.join(set, 'Contents.json'), JSON.stringify({
-        data: [{ idiom: 'universal', filename: `${font}.ttf` }],
-        info: { author: 'xcode', version: 1 },
-      }, null, 2));
+    // 18/12/2026 : la police ne peut PAS être inscrite au vol par le widget (ancienne méthode, fichiers de données) :
+    // le système dessine le widget dans un autre processus, qui ne la connaît pas, et rejette tout le widget
+    // (« CodablePlatformFont invalidFont » : case grise dans la galerie, carte noire sur l'écran d'accueil).
+    // Les fichiers .ttf vont donc dans l'extension elle-même, déclarés dans son Info.plist (UIAppFonts).
+    const proj = cfg.modResults;
+    const objects = proj.hash.project.objects;
+    const targetKey = Object.keys(objects.PBXNativeTarget).find(k => !k.endsWith('_comment') && String(objects.PBXNativeTarget[k].name).replace(/"/g, '') === 'LiveActivity');
+    const groupKey = Object.keys(objects.PBXGroup).find(k => !k.endsWith('_comment') && [objects.PBXGroup[k].name, objects.PBXGroup[k].path].some(n => String(n).replace(/"/g, '') === 'LiveActivity'));
+    const resPhase = targetKey && objects.PBXNativeTarget[targetKey].buildPhases
+      .map(p => p.value)
+      .find(v => objects.PBXResourcesBuildPhase && objects.PBXResourcesBuildPhase[v]);
+    if (!targetKey || !groupKey || !resPhase) throw new Error('withLiveActivityScheme : cible, groupe ou phase Resources de LiveActivity introuvable');
+    for (const font of WIDGET_FONTS) {
+      const name = `${font}.ttf`;
+      fs.copyFileSync(path.join(cfg.modRequest.projectRoot, 'plugins', 'widget-flamme', 'polices', name), path.join(dir, name));
+      const group = objects.PBXGroup[groupKey];
+      if (group.children.some(c => c.comment === name)) continue;
+      const fileRef = proj.generateUuid();
+      const buildFile = proj.generateUuid();
+      objects.PBXFileReference[fileRef] = { isa: 'PBXFileReference', lastKnownFileType: 'file', name: `"${name}"`, path: `"${name}"`, sourceTree: '"<group>"' };
+      objects.PBXFileReference[`${fileRef}_comment`] = name;
+      objects.PBXBuildFile[buildFile] = { isa: 'PBXBuildFile', fileRef, fileRef_comment: name };
+      objects.PBXBuildFile[`${buildFile}_comment`] = `${name} in Resources`;
+      group.children.push({ value: fileRef, comment: name });
+      objects.PBXResourcesBuildPhase[resPhase].files.push({ value: buildFile, comment: `${name} in Resources` });
     }
+    const info = plist.parse(fs.readFileSync(file, 'utf8'));
+    info.UIAppFonts = WIDGET_FONTS.map(f => `${f}.ttf`);
+    fs.writeFileSync(file, plist.build(info));
     return cfg;
   });
   // Le groupe d'apps de l'extension. expo-live-activity écrit un fichier de droits VIDE pendant l'étape Info.plist,

@@ -30,23 +30,15 @@ private let encre = Color(red: 10 / 255, green: 10 / 255, blue: 10 / 255)
 private let piste = Color(red: 34 / 255, green: 34 / 255, blue: 34 / 255)
 private let puce = Color(red: 30 / 255, green: 30 / 255, blue: 30 / 255)
 
-/** Inter est rangée dans les images de l'extension (fichiers de données) et inscrite au premier usage. */
-private enum Polices {
-  static let pret: Bool = {
-    for n in ["Inter_600SemiBold", "Inter_700Bold", "Inter_800ExtraBold", "Inter_900Black"] {
-      if let a = NSDataAsset(name: n), let p = CGDataProvider(data: a.data as CFData), let f = CGFont(p) {
-        CTFontManagerRegisterGraphicsFont(f, nil)
-      }
-    }
-    return true
-  }()
-}
+// Inter est livrée en fichiers .ttf dans l'extension et déclarée dans son Info.plist (UIAppFonts, par
+// plugins/withLiveActivityScheme.js). Ne JAMAIS l'inscrire au vol (CTFontManagerRegisterGraphicsFont) : le système
+// dessine les widgets dans un autre processus, qui ne la connaît pas, et rejette alors le widget entier
+// (« invalidFont » : case grise dans la galerie, carte noire sur l'écran d'accueil, constaté le 18/12/2026).
 
 private enum Graisse: String { case semibold = "Inter-SemiBold", bold = "Inter-Bold", extrabold = "Inter-ExtraBold", black = "Inter-Black" }
 
 private func inter(_ taille: CGFloat, _ g: Graisse) -> Font {
-  _ = Polices.pret
-  return .custom(g.rawValue, fixedSize: taille)
+  .custom(g.rawValue, fixedSize: taille)
 }
 
 /** Étiquette de champ de l'app (styles.ts inputLabel) : capitales grises, espacées. */
