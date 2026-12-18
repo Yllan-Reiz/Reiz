@@ -1213,6 +1213,19 @@ export const fr = {
   whatsNew: {
     label: 'NOUVEAUTÉS',
   },
+  newsCircle: {
+    title: 'Ton cercle, partout.',
+    text: "Le nouvel onglet Cercle classe ta semaine face à tes amis. Et les widgets gardent ta flamme et ta semaine sur ton écran d'accueil.",
+    howTo: "Pour un widget : appuie longuement sur ton écran d'accueil, touche +, puis cherche Reiz.",
+    cta: 'Voir mon cercle',
+    later: 'Plus tard',
+    flame: 'TA FLAMME',
+    flameLine: 'Encore 2 pour la suivante',
+    week: 'TA SEMAINE',
+    days: 'LMMJVSD',
+    cardLabel: 'CETTE SEMAINE',
+    cardTitle: 'Ton cercle',
+  },
   myFriends: {
     a11y: { one: 'Voir mon ami', other: 'Voir mes {count} amis' },
   },

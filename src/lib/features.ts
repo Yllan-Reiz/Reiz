@@ -188,6 +188,10 @@ export const FEATURES = {
    *  (décision de Yllan le 17/12 au soir). Toujours passer par `circleTabOn(pseudo)`. */
   circleTab: true,
 
+  /** Fenêtre « Ton cercle, partout » (18/12/2026, components/CircleWidgetsNews.tsx) : feuille en verre animée qui
+   *  présente le Cercle et les widgets, une fois, sur iPhone, à partir de la version installée 1.9.1. */
+  newsCircleWidgets: true,
+
   // ---- Stickers de story (01/12/2026, idée de Yllan d'après Hevy et Strava). À `false` : l'écran « Partager en
   // story » d'avant, tel quel.
   /** Dans « Partager en story », on glisse à droite de la story photo pour trouver des stickers à fond transparent

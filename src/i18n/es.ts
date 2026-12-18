@@ -1210,6 +1210,19 @@ export const es: Dict = {
   whatsNew: {
     label: 'NOVEDADES',
   },
+  newsCircle: {
+    title: 'Tu círculo, en todas partes.',
+    text: 'La nueva pestaña Círculo clasifica tu semana frente a tus amigos. Y los widgets dejan tu racha y tu semana en tu pantalla de inicio.',
+    howTo: 'Para un widget: mantén pulsada tu pantalla de inicio, toca +, y busca Reiz.',
+    cta: 'Ver mi círculo',
+    later: 'Más tarde',
+    flame: 'TU RACHA',
+    flameLine: 'Faltan 2 para la siguiente',
+    week: 'TU SEMANA',
+    days: 'LMXJVSD',
+    cardLabel: 'ESTA SEMANA',
+    cardTitle: 'Tu círculo',
+  },
   myFriends: {
     a11y: { one: 'Ver a mi amigo', other: 'Ver a mis {count} amigos' },
   },

@@ -49,7 +49,7 @@
         "rule": "design-system-color",
         "value": "rgba(0,0,0,0.5)",
         "createdAt": "2026-11-29T15:59:57.808Z",
-        "reason": "Voile des feuilles déjà utilisé dans l'app (FeedCard.tsx:627), absent de DESIGN.md mais établi"
+        "reason": "voile déjà utilisé par NotifNudge.tsx pour ses fenêtres, repris à l'identique"
       },
       {
         "rule": "design-system-color",
@@ -282,6 +282,12 @@
         ],
         "createdAt": "2026-12-03T18:20:30.693Z",
         "reason": "Claude (03/12/2026) : dégradé et ombre qui imitent en CSS le verre natif de l'app (GlassCard, barre d'onglets)"
+      },
+      {
+        "rule": "design-system-color",
+        "value": "rgba(255,92,158,0.22)",
+        "createdAt": "2026-12-18T16:06:10.476Z",
+        "reason": "Claude: lueur de la flamme, même teinte que le widget iPhone (LiveActivityWidgetBundle.swift, Color(1,0.36,0.62)) ; la flamme est la seule couleur permise par la DA"
       }
     ]
   }

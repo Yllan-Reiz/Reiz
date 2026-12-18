@@ -26,6 +26,7 @@ import { Splash } from './src/screens/Splash';
 import { Onboarding } from './src/screens/Onboarding';
 import { Main } from './src/screens/Main';
 import { WhatsNewModal } from './src/components/WhatsNewModal';
+import { CircleWidgetsNews } from './src/components/CircleWidgetsNews';
 import { FindFriendsPrompt } from './src/components/FindFriendsPrompt';
 import { WelcomeFlow, welcomePending } from './src/components/WelcomeFlow';
 import { WELCOME_FLOW, QUICK_START } from './src/constants';
@@ -359,6 +360,7 @@ function AppInner() {
         {!posting && (
           <>
             <WhatsNewModal />
+            <CircleWidgetsNews onOpenCircle={() => setNavIntent('circle_tab')} />
             <NewPasswordModal visible={recovery} onClose={() => setRecovery(false)} />
             {!WELCOME_FLOW ? <FindFriendsPrompt /> : QUICK_START ? <QuickStart onChanged={() => setMainKey(k => k + 1)} /> : <WelcomeFlow onChanged={() => setMainKey(k => k + 1)} />}
           </>
@@ -380,6 +382,7 @@ function AppInner() {
     <>
       <Main key={mainKey} onPost={openPost} navIntent={navIntent} onNavIntentHandled={() => setNavIntent(null)} postedAt={postedAt} />
       <WhatsNewModal />
+      <CircleWidgetsNews onOpenCircle={() => setNavIntent('circle_tab')} />
       <NewPasswordModal visible={recovery} onClose={() => setRecovery(false)} />
       {/* 1.4 : onboarding express (objectif en une phrase, invitation). L'ancien accueil reste derrière QUICK_START. */}
       {!WELCOME_FLOW ? <FindFriendsPrompt /> : QUICK_START ? <QuickStart onChanged={() => setMainKey(k => k + 1)} /> : <WelcomeFlow onChanged={() => setMainKey(k => k + 1)} />}

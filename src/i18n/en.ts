@@ -1210,6 +1210,19 @@ export const en: Dict = {
   whatsNew: {
     label: "WHAT'S NEW",
   },
+  newsCircle: {
+    title: 'Your circle, everywhere.',
+    text: 'The new Circle tab ranks your week against your friends. And widgets keep your streak and your week on your Home Screen.',
+    howTo: 'To add a widget: press and hold your Home Screen, tap +, then search for Reiz.',
+    cta: 'See my circle',
+    later: 'Later',
+    flame: 'YOUR STREAK',
+    flameLine: '2 more to the next one',
+    week: 'YOUR WEEK',
+    days: 'MTWTFSS',
+    cardLabel: 'THIS WEEK',
+    cardTitle: 'Your circle',
+  },
   myFriends: {
     a11y: { one: 'See my friend', other: 'See my {count} friends' },
   },
